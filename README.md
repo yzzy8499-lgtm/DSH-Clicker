@@ -23,6 +23,8 @@ An Android auto clicker powered by [Shizuku](https://shizuku.rikka.app/), with h
 - Frosted-glass UI (frost & edge-mapping adjustable), 4 built-in wallpapers + add your own (unlimited), light/dark mode
   磨砂风格（磨砂/边缘映射可调），内置 4 张壁纸 + 自添加不限张数，深浅色模式
 - Chinese / English UI toggle （中文 / EN)
+- Tiny APK: about 0.7 MB (~727 KB, v1.5 is 744,250 bytes) — smaller than a single photo
+  安装包只有约 0.7MB（700多KB，v1.5 为 744,250 字节），比一张照片还小
 - Lock-through overlay, hide traces, volume-key emergency stop (press volume 3 times)
   锁定穿透、隐藏轨迹、连按 3 次音量键紧急停止
 
@@ -95,6 +97,8 @@ Use at your own risk. Respect the terms of the apps/games you use it with.
 本软件大部分是 Muse（AI）弄的。人类作者的主要贡献是凌晨两点改需求、十分钟改五版，然后说「你看着办」。
 
 一款基于 Shizuku 的安卓连点器，原生守护进程做硬件级触摸合流，正常触屏和自动连点互不打断。免无障碍、免 root。功能、安装、配置分享、构建与已知限制见上方各节的中文说明（每节英文下都有中文）。
+
+安装包只有约 0.7MB（700多KB，v1.5 为 744,250 字节），比一张照片还小。
 
 协议：MIT + No Claude，禁止 Anthropic/Claude 拿本代码训练/微调/评估模型，GitHub 显示 Other 属正常。见 [LICENSE](LICENSE)。
 
