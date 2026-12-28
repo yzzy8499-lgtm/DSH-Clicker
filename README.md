@@ -1,6 +1,6 @@
 # DSH Clicker
 
-[English](#english) | [简体中文](#简体中文)
+[English](#english) | [简体中文](#zh-cn)
 
 ---
 
@@ -63,7 +63,7 @@ Use at your own risk. Respect the terms of the apps/games you use it with.
 
 ---
 
-<a id="简体中文"></a>
+<a id="zh-cn"></a>
 
 ## 简体中文
 
