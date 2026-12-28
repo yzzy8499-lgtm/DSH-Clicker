@@ -30,6 +30,8 @@ import org.json.JSONObject;
 public class ConfigShareActivity extends Activity {
     private LinearLayout listBox;
     private TextView multiBar;
+    private TextView importBtn;
+    private LinearLayout multiBottom;
     private boolean multiMode = false;
     private final Set<String> checked = new HashSet<String>();
     private List<ConfigFiles.Item> items = new ArrayList<ConfigFiles.Item>();
@@ -96,7 +98,7 @@ public class ConfigShareActivity extends Activity {
         sv.setLayoutParams(slp);
         root.addView(sv);
 
-        TextView importBtn = new TextView(this);
+        importBtn = new TextView(this);
         importBtn.setText(Lang.t("导入配置", "Import Config"));
         importBtn.setTextSize(17);
         importBtn.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -111,6 +113,48 @@ public class ConfigShareActivity extends Activity {
             public void onClick(View v) { importDialog(); }
         });
         root.addView(importBtn);
+
+        multiBottom = new LinearLayout(this);
+        multiBottom.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams mblp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Env.dp(this, 56));
+        mblp.topMargin = Env.dp(this, 12);
+        multiBottom.setLayoutParams(mblp);
+        multiBottom.setVisibility(View.GONE);
+        TextView delSel = new TextView(this);
+        delSel.setText(Lang.t("删除", "Delete"));
+        delSel.setTextSize(17);
+        delSel.setTypeface(null, android.graphics.Typeface.BOLD);
+        delSel.setTextColor(0xFFFFFFFF);
+        delSel.setGravity(Gravity.CENTER);
+        delSel.setBackground(Frost.solidBg(0xFFDC2626, 20, this));
+        delSel.setLayoutParams(new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        delSel.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (checked.isEmpty()) toast(Lang.t("还没选配置", "No config selected yet"));
+                else confirmDelete(checkedItems());
+            }
+        });
+        multiBottom.addView(delSel);
+        TextView exitSel = new TextView(this);
+        exitSel.setText(Lang.t("退出删除", "Exit Delete"));
+        exitSel.setTextSize(17);
+        exitSel.setTypeface(null, android.graphics.Typeface.BOLD);
+        exitSel.setTextColor(0xFF101418);
+        exitSel.setGravity(Gravity.CENTER);
+        exitSel.setBackground(Frost.cardBg(this, 20));
+        LinearLayout.LayoutParams eslp = new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        eslp.leftMargin = Env.dp(this, 10);
+        exitSel.setLayoutParams(eslp);
+        exitSel.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                multiMode = false; checked.clear(); refresh();
+            }
+        });
+        multiBottom.addView(exitSel);
+        root.addView(multiBottom);
 
         setContentView(root);
         Frost.applyPage(this);
@@ -230,9 +274,13 @@ public class ConfigShareActivity extends Activity {
     private void updateMultiBar() {
         if (multiMode) {
             multiBar.setVisibility(View.VISIBLE);
-            multiBar.setText(Lang.t("已选 ", "") + checked.size() + Lang.t(" 个，点这里分享 / 删除 / 退出多选", " selected — tap to share / delete / exit multi-select"));
+            multiBar.setText(Lang.t("已选 ", "") + checked.size() + Lang.t(" 个", " selected"));
+            if (importBtn != null) importBtn.setVisibility(View.GONE);
+            if (multiBottom != null) multiBottom.setVisibility(View.VISIBLE);
         } else {
             multiBar.setVisibility(View.GONE);
+            if (importBtn != null) importBtn.setVisibility(View.VISIBLE);
+            if (multiBottom != null) multiBottom.setVisibility(View.GONE);
         }
     }
 
@@ -243,13 +291,10 @@ public class ConfigShareActivity extends Activity {
     }
 
     private void multiActions(View anchor) {
-        Frost.showMenu(this, anchor, new String[]{Lang.t("分享所选", "Share selected"), Lang.t("删除所选", "Delete selected"), Lang.t("退出多选", "Exit multi-select")}, -1,
+        Frost.showMenu(this, anchor, new String[]{Lang.t("删除所选", "Delete selected"), Lang.t("退出多选", "Exit multi-select")}, -1,
                 new Frost.MenuPick() {
                     public void onPick(int i) {
                         if (i == 0) {
-                            if (checked.isEmpty()) toast(Lang.t("还没选配置", "No config selected yet"));
-                            else shareItems(checkedItems());
-                        } else if (i == 1) {
                             if (checked.isEmpty()) toast(Lang.t("还没选配置", "No config selected yet"));
                             else confirmDelete(checkedItems());
                         } else {
@@ -293,10 +338,21 @@ public class ConfigShareActivity extends Activity {
     }
 
     private void confirmDelete(final List<ConfigFiles.Item> list) {
+        StringBuilder names = new StringBuilder();
+        for (ConfigFiles.Item it : list) {
+            if (names.length() > 0) names.append("\n");
+            names.append("• ").append(it.name);
+        }
+        String msg = Lang.t("确定要删除下面 ", "Are you sure you want to delete these ")
+                + list.size()
+                + Lang.t(" 个配置吗？\n\n", " config(s)?\n\n")
+                + names.toString()
+                + Lang.t("\n\n⚠ 删除后不可恢复，删了就没了！", "\n\n⚠ This cannot be undone!");
         new AlertDialog.Builder(this)
-                .setTitle(Lang.t("删除配置", "Delete Config"))
-                .setMessage(Lang.t("确定删除 ", "Delete ") + list.size() + Lang.t(" 个配置文件？删了就没了", " config file(s)? This cannot be undone"))
-                .setPositiveButton(Lang.t("删除", "Delete"), new DialogInterface.OnClickListener() {
+                .setTitle(Lang.t("⚠ 确认删除配置", "⚠ Confirm Delete"))
+                .setMessage(msg)
+                .setCancelable(false)
+                .setPositiveButton(Lang.t("确认删除", "Yes, Delete"), new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int w) {
                         int ok = 0;
                         for (ConfigFiles.Item it : list) {
