@@ -54,6 +54,8 @@ public final class Lang {
         MAP.put("自检输出", "Self-check output");
         MAP.put("授权 Shizuku", "Grant Shizuku");
         MAP.put("环境自检", "Self-check");
+        MAP.put("开源地址 GitHub · DSH-Clicker，点我去仓库",
+                "Open source on GitHub · DSH-Clicker, tap to visit");
         // 悬浮窗管理
         MAP.put("‹ 返回", "‹ Back");
         MAP.put("添加", "Add");

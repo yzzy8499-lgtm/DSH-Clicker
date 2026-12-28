@@ -64,6 +64,18 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnMore).setOnClickListener(new View.OnClickListener() {
             public void onClick(View view) { moreMenu(view); }
         });
+        findViewById(R.id.btnGithub).setOnClickListener(new View.OnClickListener() {
+            public void onClick(View view) {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW,
+                            Uri.parse("https://github.com/yzzy8499-lgtm/DSH-Clicker")));
+                } catch (Throwable th) {
+                    Toast.makeText(MainActivity.this,
+                            Lang.t("打不开浏览器，仓库在 GitHub 搜 DSH-Clicker",
+                                    "No browser found, search DSH-Clicker on GitHub"), 1).show();
+                }
+            }
+        });
         findViewById(R.id.btnTheme).setOnClickListener(new View.OnClickListener() {
             public void onClick(View view) {
                 Wall.setDark(MainActivity.this, !Wall.dark(MainActivity.this));
