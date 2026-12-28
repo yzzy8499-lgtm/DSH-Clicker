@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DSH Clicker</string>
+    <string name="btn_cal">校准坐标</string>
+    <string name="btn_grant">授权 Shizuku</string>
+    <string name="btn_panel">显示面板</string>
+    <string name="btn_probe">环境自检</string>
+    <string name="btn_start">启动服务</string>
+    <string name="btn_stop">停止服务</string>
+    <string name="notif_channel">连点器运行中</string>
+    <string name="notif_text">触摸已接管，正在通过虚拟触屏转发</string>
+    <string name="notif_title">DSH Clicker</string>
+    <string name="st_device">触摸设备</string>
+    <string name="st_overlay">悬浮窗权限</string>
+    <string name="st_relay">守护进程</string>
+    <string name="st_shizuku">Shizuku</string>
+</resources>
