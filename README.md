@@ -12,11 +12,15 @@
 
 An Android auto clicker powered by [Shizuku](https://shizuku.rikka.app/), with hardware-level touch merging via a native `fxrelay` daemon (`/dev/input` → `/dev/uinput`), so your real fingers and the auto clicks don't interrupt each other. No accessibility service, no root.
 
+> ⚠ **Legal use only.** Follow the rules of the target app/game — many games detect automation, and misuse is at your own risk.
+>
+> **Intended use:** this is an assistive tool for repetitive taps/swipes, not a cheat. Use it only on devices and accounts you are authorized to operate, where the rules allow it; never for cheating, farming, or bypassing platform limits.
+
 ### Features
 
 - Multi-window click / hold / swipe anchors, simultaneous or sequential, repeat count or infinite, speed multiplier
 - Record & replay touch sequences (the recording button only appears when you enable it in settings — because someone kept tapping it by accident)
-- Config sharing: share a window's config from Floating Window Management, import by file or pasted text, duplicate names prompt for rename, and imports are appended without wiping your existing windows
+- Config sharing: share a window's config from Floating Window Management, import by file or pasted text, duplicate names offer overwrite / rename / append, and imports are appended without wiping your existing windows
 - Recorded touch sequences travel with shared configs now, so the other side can import and replay them directly
 - Frosted-glass UI (frost & edge-mapping adjustable), 4 built-in wallpapers + add your own (unlimited), light/dark mode
 - Chinese / English UI toggle
@@ -31,12 +35,12 @@ An Android auto clicker powered by [Shizuku](https://shizuku.rikka.app/), with h
 
 1. Install and activate [Shizuku](https://shizuku.rikka.app/) first.
 2. Install the APK from Releases, grant the overlay (display over other apps) permission, then authorize Shizuku in the app.
-3. Optional but recommended: tap "Allow background high power usage" so the system doesn't kill it.
+3. On first launch the app guides you to allow unrestricted background battery use — do that, and lock the app in Recents, so the system doesn't kill it. Skipping is fine; the home-screen button can open it later.
 
 ### How config sharing works
 
 - Each floating window has its own config, named after the window. Tap Share on a window in Floating Window Management — the config text is also copied to your clipboard.
-- Import by picking a file or pasting text. The config name travels with it, duplicates ask you to rename, and imported windows are added alongside your existing ones instead of replacing them.
+- Import by picking a file or pasting text. The config name travels with it, if a window with the same name exists you choose overwrite, rename, or append, and imported windows are added alongside your existing ones instead of replacing them.
 - Recorded touch sequences are included in shared configs: share a recorded combo and the other side can import it and replay it right away.
 
 ### Build
@@ -98,11 +102,15 @@ Use at your own risk. Respect the terms of the apps/games you use it with.
 
 一款基于 [Shizuku](https://shizuku.rikka.app/) 的安卓连点器，原生 `fxrelay` 守护进程做硬件级触摸合流（`/dev/input` → `/dev/uinput`），正常触屏和自动连点互不打断。免无障碍、免 root。
 
+> ⚠ **仅用于合法用途。** 请遵守目标应用/游戏的规则——很多游戏会检测自动化行为，违规使用后果自负。
+>
+> **使用场景声明：** 本软件是重复点击/滑动的辅助工具，不是外挂。只应在你有权操作的设备和账号上、且规则允许的场景里使用；不得用于作弊、刷量或绕过平台限制。
+
 ### 功能
 
 - 多窗口点击/按住/滑动触点，同时或顺序执行，次数/无限，倍速调节
 - 录制回放连招（录制按钮要进设置打开开关才出现，因为某人老误触）
-- 配置分享：在悬浮窗管理里分享某个窗口的配置，文件或纯文字导入，重名弹窗改名，导入是追加的，不会冲掉你原有的窗口
+- 配置分享：在悬浮窗管理里分享某个窗口的配置，文件或纯文字导入，重名可选覆盖/重命名/追加，导入是追加的，不会冲掉你原有的窗口
 - 录制内容现在随配置一起分享，对方导入后可以直接回放
 - 磨砂风格（磨砂/边缘映射可调），内置 4 张壁纸 + 自添加不限张数，深浅色模式
 - 中文 / 英文界面切换
@@ -117,12 +125,12 @@ Use at your own risk. Respect the terms of the apps/games you use it with.
 
 1. 先安装并激活 [Shizuku](https://shizuku.rikka.app/)。
 2. 从 Releases 装 APK，给悬浮窗权限，进应用授权 Shizuku。
-3. 建议点「允许后台高耗电」，免得被系统杀后台。
+3. 首次打开会引导你允许「后台高耗电」（电池不限制），照着开，再到最近任务里锁定后台，免得被系统杀后台。不想弄可跳过，主页按钮随时能开。
 
 ### 配置分享玩法
 
 - 每个悬浮窗有自己同名的配置。在悬浮窗管理里点某个窗口的「分享」，配置文本同时复制到剪贴板。
-- 导入可选文件或粘贴文本，名字一起导入，重名会让你改名，导入的窗口是加进现有列表，不会替换掉原来的。
+- 导入可选文件或粘贴文本，名字一起导入，重名时可选覆盖、重命名或追加，导入的窗口是加进现有列表，不会替换掉原来的。
 - 录制内容包含在分享的配置里：把录好的连招分享出去，对方导入就能直接回放。
 
 ### 构建
