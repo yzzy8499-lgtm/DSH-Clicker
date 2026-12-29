@@ -46,6 +46,31 @@ You need JDK 17, Android SDK build-tools (aapt2/d8/zipalign/apksigner), `android
 
 Note: binary assets (the native `fxrelay` daemon, wallpapers, launcher icons) are not in this repo snapshot; grab the APK from Releases for a ready-to-run build.
 
+### The fxrelay daemon
+
+`fxrelay` is the native half of the app. The Java side only draws floating windows and sends it text commands over stdin; the daemon does the actual touch work:
+
+- It opens the physical touchscreen under `/dev/input`, grabs it exclusively, and creates a virtual touchscreen through `/dev/uinput`.
+- Real finger events are forwarded into the virtual device, and auto-click / swipe / recorded events are merged into the same stream — that is why your fingers and the auto clicks do not interrupt each other.
+- Commands it understands include `SCREEN`, `AFF` (screen-to-touch affine transform), `TARGET`, `PSET`, `MODE`, `COUNT`, `START`, `STOP`, `TAP`, `FEED` (swipe), `REC START/STOP/SAVE/LOAD/CLEAR`, `PLAY`, `HOLD`, `YIELD` and `QUIT`. Run it with `--probe` for a self-check (uinput open/create, touch grab, device name and ranges) or `--verbose` for logging.
+- Deployment: on start, the app extracts the binary matching your CPU from `assets/bin/` and, through Shizuku's shell, writes it to `/data/local/tmp/fxrelay2` (`chmod 700`) and execs it. Recordings live next to it as `/data/local/tmp/fxrec2_<window>.txt`.
+
+**Rebuilding fxrelay:** honestly, you can't from this repo — the daemon's source was lost together with the original project (see Origin). The shipped binaries were extracted from the original APK and have not been modified since; they are not stripped, so symbols are still in there if you want to poke around. If you reimplement it, the command list above plus `--probe` output is the contract the Java side expects.
+
+**Binary ↔ version correspondence:** the daemon binaries have not changed across releases. The same three files ship in v1.4, v1.5, v1.6 and the in-testing v1.7; only the Java side changed. (The original coexist build deployed the same daemon as `/data/local/tmp/fxrelay`; this build uses `fxrelay2` so both can be installed side by side — but never run both at once.)
+
+| File | Arch | Size | SHA-256 |
+|---|---|---|---|
+| `fxrelay-arm` | ARM 32-bit (armeabi-v7a) | 59,132 B | `ad813c1bd404f7f30d10f4f662746c56b0a2e904717cd7812e3f05a3dabb98ee` |
+| `fxrelay-arm64` | ARM 64-bit (arm64-v8a) | 53,960 B | `1f657e7d0709544b1e47ef490e8f04d4be5ca2d689f29d5a3f9e176cff4d9e56` |
+| `fxrelay-x86_64` | x86-64 | 54,936 B | `34e727d1d83e2b80338d34f61726fe684bd68fb05912d6eeda494df25a346c12` |
+
+### Architectures & tested devices
+
+- Supported ABIs: `arm64-v8a`, `armeabi-v7a` and `x86_64`. At startup the app walks `Build.SUPPORTED_ABIS` and picks the first match (arm64 first, then x86_64, then 32-bit ARM). 32-bit x86 is not supported.
+- Android: minSdk 26 (Android 8.0), targetSdk 34. Shizuku must be installed and running; no root needed.
+- Actually tested on: **vivo S15e (V2190A), Android 13 / OriginOS, 1080×2404** — that is the owner's only phone, so that is the whole test lab. Other devices/ROMs are untested; if the self-check on the home screen shows `/dev/uinput` or touch-grab failures, your ROM is probably blocking it. Reports from other models are welcome in Issues (include the self-check output).
+
 ### Known limitations
 
 - Frosted glass is a translucent-layer simulation, not real background blur (real blur lags on low-end phones).
@@ -105,6 +130,31 @@ Use at your own risk. Respect the terms of the apps/games you use it with.
 不用 Gradle，`build.sh` 一条流水线搞定：aapt2 → javac → d8 → zipalign → apksigner。需要 JDK 17、Android build-tools（aapt2/d8/zipalign/apksigner）、API 34 的 `android.jar` 和 Shizuku 的几个 AAR（api/aidl/provider/shared）。路径和签名环境变量看 `build.sh` 头部说明。签名钥匙别提交进仓库。
 
 注：原生守护进程、壁纸、图标等二进制文件不在仓库快照里，要现成能跑的去 Releases 下 APK。
+
+### fxrelay 守护进程
+
+`fxrelay` 是这个应用的原生部分。Java 侧只负责画悬浮窗、通过 stdin 给它发文本命令，真正的触摸活儿是它干的：
+
+- 打开 `/dev/input` 下的物理触摸屏并独占，再通过 `/dev/uinput` 创建一个虚拟触摸屏。
+- 真实手指的事件转发进虚拟设备，自动点击/滑动/录制回放的事件合并进同一条流——所以手指和连点互不打断。
+- 它认识的命令包括 `SCREEN`、`AFF`（屏幕到触摸坐标的仿射变换）、`TARGET`、`PSET`、`MODE`、`COUNT`、`START`、`STOP`、`TAP`、`FEED`（滑动）、`REC START/STOP/SAVE/LOAD/CLEAR`、`PLAY`、`HOLD`、`YIELD`、`QUIT`。带 `--probe` 运行是自检（uinput 打开/创建、触摸独占、设备名和量程），带 `--verbose` 是详细日志。
+- 部署方式：启动时应用按 CPU 从 `assets/bin/` 取对应二进制，经 Shizuku 的 shell 写到 `/data/local/tmp/fxrelay2`（`chmod 700`）再执行。录制文件在它旁边，叫 `/data/local/tmp/fxrec2_<窗口号>.txt`。
+
+**重编 fxrelay：**说实话，从这个仓库编不出来——守护进程的源码和原项目一起丢了（见「来历」）。现在发的二进制是从原 APK 里提取的，之后没改过；没 strip，符号还在，想研究可以自己扒。如果你要重写一个，上面那串命令加 `--probe` 的输出就是 Java 侧认的接口。
+
+**二进制与版本对应：**守护进程二进制在各版本间没变过。v1.4、v1.5、v1.6 和测试中的 v1.7 装的都是同一套三个文件，变的只有 Java 侧。（原共存版把同一守护进程部署为 `/data/local/tmp/fxrelay`，本版叫 `fxrelay2`，所以能共存安装——但别同时运行。）
+
+| 文件 | 架构 | 大小 | SHA-256 |
+|---|---|---|---|
+| `fxrelay-arm` | ARM 32 位（armeabi-v7a） | 59,132 B | `ad813c1bd404f7f30d10f4f662746c56b0a2e904717cd7812e3f05a3dabb98ee` |
+| `fxrelay-arm64` | ARM 64 位（arm64-v8a） | 53,960 B | `1f657e7d0709544b1e47ef490e8f04d4be5ca2d689f29d5a3f9e176cff4d9e56` |
+| `fxrelay-x86_64` | x86-64 | 54,936 B | `34e727d1d83e2b80338d34f61726fe684bd68fb05912d6eeda494df25a346c12` |
+
+### 架构与测试机型
+
+- 支持的 ABI：`arm64-v8a`、`armeabi-v7a`、`x86_64`。启动时按 `Build.SUPPORTED_ABIS` 顺序挑第一个匹配的（先 arm64，再 x86_64，最后 32 位 ARM）。32 位 x86 不支持。
+- 安卓版本：minSdk 26（Android 8.0），targetSdk 34。需要装好并运行 Shizuku，不需要 root。
+- 实际测过的机型：**vivo S15e（V2190A），Android 13 / OriginOS，1080×2404**——作者就这一台手机，测试实验室就这么大。其他机型/ROM 没测过；如果主页自检显示 `/dev/uinput` 或独占触摸失败，多半是你的 ROM 拦了。欢迎在 Issues 里报其他机型的结果（带上自检输出）。
 
 ### 已知限制
 
