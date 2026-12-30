@@ -25,6 +25,10 @@ DSH Clicker is an Android auto clicker powered by [Shizuku](https://shizuku.rikk
 - Crash log in Downloads with a notice on next launch, plus GitHub/email feedback entries
 - Tiny APK, about 0.7 MB
 
+### Screenshot
+
+<img src="docs/screenshots/home-en.jpg" alt="DSH Clicker home screen (English)" width="320">
+
 ### Install
 
 1. Install and activate [Shizuku](https://shizuku.rikka.app/) first.
@@ -100,6 +104,10 @@ DSH Clicker 是一款基于 [Shizuku](https://shizuku.rikka.app/) 的安卓连�
 - 锁定穿透、隐藏轨迹、连按 3 次音量键紧急停止
 - 闪退日志保存到 Download 文件夹，下次打开提醒，带 GitHub / 邮件反馈入口
 - 安装包只有约 0.7MB
+
+### 截图
+
+<img src="docs/screenshots/home-zh.jpg" alt="DSH Clicker 主页（简体中文）" width="320">
 
 ### 安装
 
