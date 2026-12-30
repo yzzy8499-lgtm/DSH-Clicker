@@ -1,6 +1,6 @@
 package com.fx.relay;
 
-/* loaded from: classes.dex */
+/* Recovered from the v1.7 APK and cleaned for rebuilding. */
 public final class FloatManagerActivity$$ExternalSyntheticLambda9 implements Runnable {
     public final FloatManagerActivity f$0;
 

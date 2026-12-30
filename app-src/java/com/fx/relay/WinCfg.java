@@ -1,10 +1,9 @@
 package com.fx.relay;
 
 import java.util.Locale;
-import org.json.JSONException;
 import org.json.JSONObject;
 
-/* loaded from: classes.dex */
+/* Recovered from the v1.7 APK and cleaned for rebuilding. */
 public final class WinCfg {
     public static final int ACT_RECORD = 2;
     public static final int ACT_SEQ = 1;
@@ -44,23 +43,34 @@ public final class WinCfg {
     }
 
     public String actionName() {
-        switch (this.action) {
-            case ACT_SIMUL /* 0 */:
-                return Lang.t("同时", "Together");
-            case 1:
-            default:
-                return Lang.t("顺序", "In order");
-            case 2:
-                return Lang.t("录制", "Recording");
+        int i = this.action;
+        if (i == 0) {
+            return Lang.t("同时", "Together");
         }
+        if (i != 2) {
+            return Lang.t("顺序", "In order");
+        }
+        return Lang.t("录制", "Recording");
     }
 
     public String triggerName() {
-        return this.trigger == 1 ? Lang.t("按住", "Hold") : Lang.t("点击", "Tap");
+        String str;
+        String str2;
+        if (this.trigger == 1) {
+            str = "按住";
+            str2 = "Hold";
+        } else {
+            str = "点击";
+            str2 = "Tap";
+        }
+        return Lang.t(str, str2);
     }
 
     public String countName() {
-        return this.count <= 0 ? Lang.t("无限", "∞") : this.count + Lang.t(" 次", "x");
+        if (this.count <= 0) {
+            return Lang.t("无限", "∞");
+        }
+        return this.count + Lang.t(" 次", "x");
     }
 
     public String sizeName() {
@@ -71,12 +81,20 @@ public final class WinCfg {
     }
 
     public String holdName() {
-        return this.holdMs < 0 ? Lang.t("跟随", "Follow") : this.holdMs + "ms";
+        if (this.holdMs < 0) {
+            return Lang.t("跟随", "Follow");
+        }
+        return this.holdMs + "ms";
     }
 
     public String summary() {
         if (this.action == 2) {
-            return countName() + " · " + String.format(Locale.US, "%.1fx", Float.valueOf(this.speed)) + (this.hasRec ? "" : Lang.t(" · 无录制", " · No recording"));
+            StringBuilder sb = new StringBuilder();
+            sb.append(countName());
+            sb.append(" · ");
+            sb.append(String.format(Locale.US, "%.1fx", Float.valueOf(this.speed)));
+            sb.append(this.hasRec ? "" : Lang.t(" · 无录制", " · No recording"));
+            return sb.toString();
         }
         return this.intervalMs + "ms · " + countName() + " · " + actionName();
     }
@@ -104,69 +122,73 @@ public final class WinCfg {
             jSONObject.put("interval", this.intervalMs);
             jSONObject.put("speed", this.speed);
             jSONObject.put("hasRec", this.hasRec);
-        } catch (Exception e) {
+        } catch (Exception unused) {
         }
         return jSONObject;
     }
 
     public static WinCfg fromJson(int i, String str) {
         WinCfg winCfg = new WinCfg(i);
-        if (str == null || str.isEmpty()) {
-            return winCfg;
+        if (str != null && !str.isEmpty()) {
+            try {
+                JSONObject jSONObject = new JSONObject(str);
+                winCfg.name = jSONObject.optString("name", winCfg.name);
+                winCfg.visible = jSONObject.optBoolean("vis", false);
+                winCfg.x = jSONObject.optInt("x", Integer.MIN_VALUE);
+                winCfg.y = jSONObject.optInt("y", Integer.MIN_VALUE);
+                winCfg.scale = (float) jSONObject.optDouble("scale", 1.0d);
+                winCfg.wPx = jSONObject.optInt("w", 200);
+                winCfg.hPx = jSONObject.optInt("h", 200);
+                winCfg.opacity = jSONObject.optInt("opacity", 20);
+                winCfg.radiusDp = jSONObject.optInt("radius", 10);
+                winCfg.dots = jSONObject.optBoolean("dots", true);
+                winCfg.drag = jSONObject.optBoolean("drag", true);
+                winCfg.trigger = jSONObject.optInt("trigger", 0);
+                winCfg.action = jSONObject.optInt("action", 1);
+                winCfg.count = jSONObject.optInt("count", 0);
+                winCfg.recCount = jSONObject.optInt("recCount", 1);
+                winCfg.holdMs = jSONObject.optInt("hold", 100);
+                winCfg.intervalMs = jSONObject.optInt("interval", 100);
+                winCfg.speed = (float) jSONObject.optDouble("speed", 1.0d);
+                winCfg.hasRec = jSONObject.optBoolean("hasRec", false);
+            } catch (Exception unused) {
+            }
+            winCfg.clamp();
         }
-        try {
-            JSONObject jSONObject = new JSONObject(str);
-            winCfg.name = jSONObject.optString("name", winCfg.name);
-            winCfg.visible = jSONObject.optBoolean("vis", false);
-            winCfg.x = jSONObject.optInt("x", Integer.MIN_VALUE);
-            winCfg.y = jSONObject.optInt("y", Integer.MIN_VALUE);
-            winCfg.scale = (float) jSONObject.optDouble("scale", 1.0d);
-            winCfg.wPx = jSONObject.optInt("w", 200);
-            winCfg.hPx = jSONObject.optInt("h", 200);
-            winCfg.opacity = jSONObject.optInt("opacity", 20);
-            winCfg.radiusDp = jSONObject.optInt("radius", 10);
-            winCfg.dots = jSONObject.optBoolean("dots", true);
-            winCfg.drag = jSONObject.optBoolean("drag", true);
-            winCfg.trigger = jSONObject.optInt("trigger", 0);
-            winCfg.action = jSONObject.optInt("action", 1);
-            winCfg.count = jSONObject.optInt("count", 0);
-            winCfg.recCount = jSONObject.optInt("recCount", 1);
-            winCfg.holdMs = jSONObject.optInt("hold", 100);
-            winCfg.intervalMs = jSONObject.optInt("interval", 100);
-            winCfg.speed = (float) jSONObject.optDouble("speed", 1.0d);
-            winCfg.hasRec = jSONObject.optBoolean("hasRec", false);
-        } catch (Exception e) {
-        }
-        winCfg.clamp();
         return winCfg;
     }
 
     public void clamp() {
         this.scale = Math.max(0.6f, Math.min(1.6f, this.scale));
         this.wPx = Math.max(0, Math.min(4000, this.wPx));
-        this.hPx = Math.max(0, Math.min(4000, this.hPx));
-        if (this.wPx > 0 && this.wPx < 48) {
+        int iMax = Math.max(0, Math.min(4000, this.hPx));
+        this.hPx = iMax;
+        int i = this.wPx;
+        if (i > 0 && i < 48) {
             this.wPx = 48;
         }
-        if (this.hPx > 0 && this.hPx < 48) {
+        if (iMax > 0 && iMax < 48) {
             this.hPx = 48;
         }
         this.opacity = Math.max(10, Math.min(100, this.opacity));
         this.radiusDp = Math.max(0, Math.min(48, this.radiusDp));
         this.trigger = this.trigger == 1 ? 1 : 0;
-        if (this.action < 0 || this.action > 2) {
+        int i2 = this.action;
+        if (i2 < 0 || i2 > 2) {
             this.action = 1;
         }
         this.count = Math.max(0, Math.min(1000000, this.count));
         this.recCount = Math.max(0, Math.min(1000000, this.recCount));
-        if (this.holdMs < 0) {
+        int i3 = this.holdMs;
+        if (i3 < 0) {
             this.holdMs = -1;
         } else {
-            this.holdMs = Math.max(1, Math.min(2000, this.holdMs));
+            this.holdMs = Math.max(1, Math.min(2000, i3));
         }
         this.intervalMs = Math.max(1, Math.min(60000, this.intervalMs));
         this.speed = Math.max(0.1f, Math.min(100.0f, this.speed));
-        if (this.name == null || this.name.trim().isEmpty()) {
+        String str = this.name;
+        if (str == null || str.trim().isEmpty()) {
             this.name = Lang.t("窗口", "Window ") + (this.id + 1);
         }
     }

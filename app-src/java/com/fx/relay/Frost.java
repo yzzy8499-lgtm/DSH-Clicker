@@ -4,255 +4,297 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 import android.widget.TextView;
 
-/** 磨砂风格设置 + 视频同款胶囊菜单（深暖棕底、金黄选中带勾）。 */
+/* Recovered from the v1.7 APK and cleaned for rebuilding. */
 public final class Frost {
-    private Frost() {}
 
-    public static SharedPreferences sp(Context c) {
-        return c.getSharedPreferences("fxui", 0);
-    }
-    public static int frost(Context c) { return sp(c).getInt("frost", 50); }
-    public static int edge(Context c) { return sp(c).getInt("edge", 50); }
-    public static void setFrost(Context c, int v) { sp(c).edit().putInt("frost", v).apply(); }
-    public static void setEdge(Context c, int v) { sp(c).edit().putInt("edge", v).apply(); }
-
-    /** 磨砂卡片背景：半透明白 + 边缘高光描边，程度由设置控制。 */
-    public static GradientDrawable cardBg(Context c, float radiusDp) {
-        int f = frost(c), e = edge(c);
-        // 磨砂50% -> 约55%不透明的奶白；0%更透，100%更实
-        int alpha = 70 + (int) (f * 1.5f); // 70..220
-        GradientDrawable g = new GradientDrawable();
-        g.setShape(GradientDrawable.RECTANGLE);
-        g.setCornerRadius(Env.dp(c, (int) radiusDp));
-        if (Wall.dark(c)) g.setColor(Color.argb(alpha, 22, 30, 46));
-        else g.setColor(Color.argb(alpha, 255, 252, 247));
-        int strokeAlpha = (int) (e * 2.2f); // 边缘映射
-        g.setStroke(Math.max(1, Env.dp(c, 1)), Color.argb(strokeAlpha, 255, 255, 255));
-        return g;
+    public interface MenuPick {
+        void onPick(int i);
     }
 
-    public static GradientDrawable solidBg(int color, float radiusDp, Context c) {
-        GradientDrawable g = new GradientDrawable();
-        g.setShape(GradientDrawable.RECTANGLE);
-        g.setCornerRadius(Env.dp(c, (int) radiusDp));
-        g.setColor(color);
-        return g;
+    private Frost() {
     }
 
-    /** 页面背景：壁纸铺满 + 磨砂层 + 深浅色配色（见 Wall）。 */
-    public static void applyPage(Activity a) {
-        Wall.apply(a);
+    public static SharedPreferences sp(Context context) {
+        return context.getSharedPreferences("fxui", 0);
     }
 
-    public interface MenuPick { void onPick(int index); }
+    public static int frost(Context context) {
+        return sp(context).getInt("frost", 50);
+    }
 
-    /**
-     * 视频样式菜单：深暖棕 #301701 大圆角20dp，内边距8dp，行高50dp，
-     * 选中金黄 #F1BF26 圆角14dp + 深棕字 #4D3800 + 右侧勾，未选中奶油白 #FFE3CE。
-     * selected=-1 表示无选中（纯动作菜单）。
-     */
-    public static void showMenu(final Activity a, View anchor, final String[] items,
-                                final int selected, final MenuPick pick) {
-        final LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(Env.dp(a, 8), Env.dp(a, 8), Env.dp(a, 8), Env.dp(a, 8));
-        box.setBackground(solidBg(0xFF301701, 20, a));
-        box.setElevation(Env.dp(a, 10));
-        final PopupWindow pw = new PopupWindow(box,
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        pw.setOutsideTouchable(true);
-        pw.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+    public static int edge(Context context) {
+        return sp(context).getInt("edge", 50);
+    }
 
-        // 长按悬停提示气泡（浅浅的，像鼠标停留提示）
-        final TextView hintTv = new TextView(a);
-        hintTv.setTextSize(12);
-        hintTv.setTextColor(0xFFFFFFFF);
-        hintTv.setGravity(Gravity.CENTER);
-        hintTv.setPadding(Env.dp(a, 12), Env.dp(a, 6), Env.dp(a, 12), Env.dp(a, 6));
-        hintTv.setBackground(solidBg(0xCC1B2436, 12, a));
-        final PopupWindow hintPw = new PopupWindow(hintTv,
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false);
-        hintPw.setTouchable(false);
-        hintPw.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+    public static void setFrost(Context context, int i) {
+        sp(context).edit().putInt("frost", i).apply();
+    }
 
-        final LinearLayout[] rows = new LinearLayout[items.length];
-        final Handler handler = new Handler(Looper.getMainLooper());
-        final int[] hover = {-1};
-        final boolean[] longPressed = {false};
+    public static void setEdge(Context context, int i) {
+        sp(context).edit().putInt("edge", i).apply();
+    }
 
-        for (int i = 0; i < items.length; i++) {
-            final int idx = i;
-            LinearLayout row = new LinearLayout(a);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(Env.dp(a, 16), 0, Env.dp(a, 16), 0);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    Env.dp(a, 176), Env.dp(a, 50));
-            if (i > 0) lp.topMargin = Env.dp(a, 4);
-            row.setLayoutParams(lp);
-            boolean sel = (i == selected);
-            if (sel) row.setBackground(solidBg(0xFFF1BF26, 14, a));
-            TextView tv = new TextView(a);
-            tv.setText(items[i]);
-            tv.setTextSize(16);
-            tv.setTextColor(sel ? 0xFF4D3800 : 0xFFFFE3CE);
-            tv.setLayoutParams(new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            row.addView(tv);
-            if (sel) {
-                TextView ck = new TextView(a);
-                ck.setText("✓");
-                ck.setTextSize(16);
-                ck.setTextColor(0xFF4D3800);
-                row.addView(ck);
-            }
-            rows[i] = row;
-            box.addView(row);
+    public static GradientDrawable cardBg(Context context, float f) {
+        int iFrost = frost(context);
+        int iEdge = edge(context);
+        int i = ((int) (iFrost * 1.5f)) + 70;
+        GradientDrawable gradientDrawable = new GradientDrawable();
+        gradientDrawable.setShape(0);
+        gradientDrawable.setCornerRadius(Env.dp(context, (int) f));
+        if (Wall.dark(context)) {
+            gradientDrawable.setColor(Color.argb(i, 22, 30, 46));
+        } else {
+            gradientDrawable.setColor(Color.argb(i, 255, 252, 247));
         }
+        gradientDrawable.setStroke(Math.max(1, Env.dp(context, 1.0f)), Color.argb((int) (iEdge * 2.2f), 255, 255, 255));
+        return gradientDrawable;
+    }
 
-        // 提示气泡不能以菜单 PopupWindow 内部的 box 为父视图再弹一层 PopupWindow：
-        // 嵌套弹窗的 window token 在部分 ROM/Android 版本上无效，长按 350ms 后
-        // showAtLocation 抛 BadTokenException 且无人捕获，直接闪退。
-        // 改锚到 Activity 的 decorView（token 恒为 Activity 窗口），并全程防护：
-        // 气泡弹不出来最多没提示，绝不能带崩菜单和点选。
-        final Runnable showHint = new Runnable() {
-            public void run() {
-                longPressed[0] = true;
-                int h = hover[0];
-                if (h < 0 || h >= items.length) return;
-                if (a.isFinishing() || a.isDestroyed() || !pw.isShowing()) return;
-                try {
-                    hintTv.setText(items[h]);
-                    int[] loc = new int[2];
-                    rows[h].getLocationOnScreen(loc);
-                    hintTv.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
-                    int x = loc[0] + rows[h].getWidth() / 2 - hintTv.getMeasuredWidth() / 2;
-                    int y = loc[1] - hintTv.getMeasuredHeight() - Env.dp(a, 8);
-                    if (x < 0) x = 0;
-                    if (y < 0) y = loc[1] + rows[h].getHeight() + Env.dp(a, 8);
-                    if (hintPw.isShowing()) hintPw.update(x, y, -1, -1);
-                    else hintPw.showAtLocation(a.getWindow().getDecorView(),
-                            Gravity.NO_GRAVITY, x, y);
-                } catch (Throwable ignored) {
-                    // 气泡失败不影响菜单本身
-                }
-            }
-        };
-        final Runnable dismissHint = new Runnable() {
-            public void run() {
-                try {
-                    if (hintPw.isShowing()) hintPw.dismiss();
-                } catch (Throwable ignored) {
-                }
-            }
-        };
+    public static GradientDrawable solidBg(int i, float f, Context context) {
+        GradientDrawable gradientDrawable = new GradientDrawable();
+        gradientDrawable.setShape(0);
+        gradientDrawable.setCornerRadius(Env.dp(context, (int) f));
+        gradientDrawable.setColor(i);
+        return gradientDrawable;
+    }
 
-        for (int i = 0; i < items.length; i++) {
-            final int idx = i;
-            rows[i].setOnTouchListener(new View.OnTouchListener() {
-                public boolean onTouch(View v, MotionEvent ev) {
-                    switch (ev.getActionMasked()) {
-                        case MotionEvent.ACTION_DOWN:
-                            hover[0] = idx;
-                            longPressed[0] = false;
-                            handler.postDelayed(showHint, 350);
-                            return true;
-                        case MotionEvent.ACTION_MOVE: {
-                            // 长按后拖动：手指移到哪个选项就高亮哪个；
-                            // 拖出菜单外扩 32dp 的范围视为取消区：清高亮、收气泡，
-                            // 拖回来恢复高亮。
-                            int rawX = (int) ev.getRawX();
-                            int rawY = (int) ev.getRawY();
-                            boolean inside = insideExpanded(box, rawX, rawY, Env.dp(a, 32));
-                            int found = -1;
-                            if (inside) {
-                                for (int j = 0; j < rows.length; j++) {
-                                    int[] loc = new int[2];
-                                    rows[j].getLocationOnScreen(loc);
-                                    if (rawY >= loc[1] && rawY < loc[1] + rows[j].getHeight()) {
-                                        found = j; break;
-                                    }
-                                }
-                            }
-                            // 菜单内行间缝隙/内边距上 found=-1 时保持上一个悬停，不误清
-                            if (found != hover[0] && (found >= 0 || !inside)) {
-                                hover[0] = found;
-                                paintRows(rows, hover[0], selected, longPressed[0], a);
-                                if (longPressed[0] && found >= 0) showHint.run();
-                                else if (found < 0) dismissHint.run();
-                            }
-                            return true;
-                        }
-                        case MotionEvent.ACTION_UP: {
-                            handler.removeCallbacks(showHint);
-                            dismissHint.run();
-                            // 在选项上松手直接选中该项；松手位置超出菜单外扩 32dp
-                            // （拖到空白区域）视为取消/返回，不选中。
-                            boolean inside = insideExpanded(box, (int) ev.getRawX(),
-                                    (int) ev.getRawY(), Env.dp(a, 32));
-                            int pickIdx = inside ? hover[0] : -1;
-                            pw.dismiss();
-                            if (pickIdx >= 0 && pickIdx < items.length) pick.onPick(pickIdx);
-                            return true;
-                        }
-                        case MotionEvent.ACTION_CANCEL:
-                            handler.removeCallbacks(showHint);
-                            dismissHint.run();
-                            return true;
+    public static void applyPage(Activity activity) {
+        Wall.apply(activity);
+    }
+
+    public static void showMenu(final Activity activity, View view, final String[] strArr, final int i, final MenuPick menuPick) {
+        String[] strArr2 = strArr;
+        LinearLayout linearLayout = new LinearLayout(activity);
+        linearLayout.setOrientation(1);
+        linearLayout.setPadding(Env.dp(activity, 8.0f), Env.dp(activity, 8.0f), Env.dp(activity, 8.0f), Env.dp(activity, 8.0f));
+        linearLayout.setBackground(solidBg(-13625599, 20.0f, activity));
+        linearLayout.setElevation(Env.dp(activity, 10.0f));
+        final PopupWindow popupWindow = new PopupWindow((View) linearLayout, -2, -2, true);
+        popupWindow.setOutsideTouchable(true);
+        int i2 = 0;
+        popupWindow.setBackgroundDrawable(new ColorDrawable(0));
+        final TextView textView = new TextView(activity);
+        textView.setTextSize(12.0f);
+        textView.setTextColor(-1);
+        textView.setGravity(17);
+        textView.setPadding(Env.dp(activity, 12.0f), Env.dp(activity, 6.0f), Env.dp(activity, 12.0f), Env.dp(activity, 6.0f));
+        textView.setBackground(solidBg(-870636490, 12.0f, activity));
+        final PopupWindow popupWindow2 = new PopupWindow((View) textView, -2, -2, false);
+        popupWindow2.setTouchable(false);
+        popupWindow2.setBackgroundDrawable(new ColorDrawable(0));
+        final LinearLayout[] linearLayoutArr = new LinearLayout[strArr2.length];
+        Handler handler = new Handler(Looper.getMainLooper());
+        final int[] iArr = {-1};
+        final boolean[] zArr = {false};
+        int i3 = 0;
+        while (i3 < strArr2.length) {
+            LinearLayout linearLayout2 = new LinearLayout(activity);
+            linearLayout2.setOrientation(i2);
+            linearLayout2.setGravity(16);
+            linearLayout2.setPadding(Env.dp(activity, 16.0f), i2, Env.dp(activity, 16.0f), i2);
+            LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(Env.dp(activity, 176.0f), Env.dp(activity, 50.0f));
+            if (i3 > 0) {
+                layoutParams.topMargin = Env.dp(activity, 4.0f);
+            }
+            linearLayout2.setLayoutParams(layoutParams);
+            int i4 = i3 == i ? 1 : i2;
+            if (i4 != 0) {
+                linearLayout2.setBackground(solidBg(-934106, 14.0f, activity));
+            }
+            TextView textView2 = new TextView(activity);
+            textView2.setText(strArr2[i3]);
+            textView2.setTextSize(16.0f);
+            textView2.setTextColor(i4 != 0 ? -11716608 : -7218);
+            Handler handler2 = handler;
+            textView2.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
+            linearLayout2.addView(textView2);
+            if (i4 != 0) {
+                TextView textView3 = new TextView(activity);
+                textView3.setText("✓");
+                textView3.setTextSize(16.0f);
+                textView3.setTextColor(-11716608);
+                linearLayout2.addView(textView3);
+            }
+            linearLayoutArr[i3] = linearLayout2;
+            linearLayout.addView(linearLayout2);
+            i3++;
+            i2 = 0;
+            handler = handler2;
+        }
+        final Handler handler3 = handler;
+        int i5 = i2;
+        Runnable runnable = new Runnable() { // from class: com.fx.relay.Frost.1
+            @Override // java.lang.Runnable
+            public void run() {
+                zArr[0] = true;
+                int i6 = iArr[0];
+                if (i6 < 0 || i6 >= strArr.length) {
+                    return;
+                }
+                Frost.paintRows(linearLayoutArr, i6, i, true, activity);
+                if (activity.isFinishing() || activity.isDestroyed() || !popupWindow.isShowing()) {
+                    return;
+                }
+                try {
+                    textView.setText(strArr[i6]);
+                    int[] iArr2 = new int[2];
+                    linearLayoutArr[i6].getLocationOnScreen(iArr2);
+                    textView.measure(0, 0);
+                    int width = (iArr2[0] + (linearLayoutArr[i6].getWidth() / 2)) - (textView.getMeasuredWidth() / 2);
+                    int measuredHeight = (iArr2[1] - textView.getMeasuredHeight()) - Env.dp(activity, 8.0f);
+                    if (width < 0) {
+                        width = 0;
                     }
-                    return false;
+                    if (measuredHeight < 0) {
+                        measuredHeight = iArr2[1] + linearLayoutArr[i6].getHeight() + Env.dp(activity, 8.0f);
+                    }
+                    if (popupWindow2.isShowing()) {
+                        popupWindow2.update(width, measuredHeight, -1, -1);
+                    } else {
+                        popupWindow2.showAtLocation(activity.getWindow().getDecorView(), 0, width, measuredHeight);
+                    }
+                } catch (Throwable unused) {
+                }
+            }
+        };
+        Runnable runnable2 = new Runnable() { // from class: com.fx.relay.Frost.2
+            @Override // java.lang.Runnable
+            public void run() {
+                try {
+                    if (popupWindow2.isShowing()) {
+                        popupWindow2.dismiss();
+                    }
+                } catch (Throwable unused) {
+                }
+            }
+        };
+        int i6 = i5;
+        while (i6 < strArr2.length) {
+            LinearLayout linearLayout3 = linearLayoutArr[i6];
+            final int i7 = i6;
+            final Runnable runnable3 = runnable;
+            final LinearLayout linearLayout4 = linearLayout;
+            final Runnable runnable4 = runnable2;
+            final PopupWindow popupWindow3 = popupWindow;
+            linearLayout3.setOnTouchListener(new View.OnTouchListener() { // from class: com.fx.relay.Frost.3
+                @Override // android.view.View.OnTouchListener
+                public boolean onTouch(View view2, MotionEvent motionEvent) {
+                    int actionMasked = motionEvent.getActionMasked();
+                    if (actionMasked == 0) {
+                        iArr[0] = i7;
+                        zArr[0] = false;
+                        handler3.postDelayed(runnable3, 100L);
+                        return true;
+                    }
+                    int i8 = -1;
+                    if (actionMasked == 1) {
+                        handler3.removeCallbacks(runnable3);
+                        runnable4.run();
+                        i8 = Frost.insideExpanded(linearLayout4, (int) motionEvent.getRawX(), (int) motionEvent.getRawY(), Env.dp(activity, 32.0f)) ? iArr[0] : -1;
+                        popupWindow3.dismiss();
+                        if (i8 >= 0 && i8 < strArr.length) {
+                            menuPick.onPick(i8);
+                        }
+                        return true;
+                    }
+                    if (actionMasked != 2) {
+                        if (actionMasked != 3) {
+                            return false;
+                        }
+                        handler3.removeCallbacks(runnable3);
+                        runnable4.run();
+                        return true;
+                    }
+                    int rawX = (int) motionEvent.getRawX();
+                    int rawY = (int) motionEvent.getRawY();
+                    boolean zInsideExpanded = Frost.insideExpanded(linearLayout4, rawX, rawY, Env.dp(activity, 32.0f));
+                    if (zInsideExpanded) {
+                        int i9 = 0;
+                        while (true) {
+                            LinearLayout[] linearLayoutArr2 = linearLayoutArr;
+                            if (i9 >= linearLayoutArr2.length) {
+                                break;
+                            }
+                            int[] iArr2 = new int[2];
+                            linearLayoutArr2[i9].getLocationOnScreen(iArr2);
+                            int i10 = iArr2[1];
+                            if (rawY >= i10 && rawY < i10 + linearLayoutArr[i9].getHeight()) {
+                                i8 = i9;
+                                break;
+                            }
+                            i9++;
+                        }
+                    }
+                    int[] iArr3 = iArr;
+                    if (i8 != iArr3[0] && (i8 >= 0 || !zInsideExpanded)) {
+                        iArr3[0] = i8;
+                        Frost.paintRows(linearLayoutArr, i8, i, zArr[0], activity);
+                        if (zArr[0] && i8 >= 0) {
+                            runnable3.run();
+                        } else if (i8 < 0) {
+                            runnable4.run();
+                        }
+                    }
+                    return true;
                 }
             });
+            i6++;
         }
-        pw.setOnDismissListener(new PopupWindow.OnDismissListener() {
+        final Runnable runnable5 = runnable2;
+        PopupWindow popupWindow4 = popupWindow;
+        final Runnable runnable6 = runnable;
+        LinearLayout linearLayout5 = linearLayout;
+        popupWindow4.setOnDismissListener(new PopupWindow.OnDismissListener() { // from class: com.fx.relay.Frost.4
+            @Override // android.widget.PopupWindow.OnDismissListener
             public void onDismiss() {
-                handler.removeCallbacks(showHint);
-                dismissHint.run();
+                handler3.removeCallbacks(runnable6);
+                runnable5.run();
             }
         });
-
-        // 右边缘对齐锚点，向下展开；淡入+缩放+上移，从按钮位置长出来
-        box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
-        int xoff = anchor.getWidth() - box.getMeasuredWidth();
-        pw.showAsDropDown(anchor, xoff, Env.dp(a, 8));
-        box.setPivotX(box.getMeasuredWidth());
-        box.setPivotY(0);
-        box.setScaleX(0.82f); box.setScaleY(0.82f); box.setAlpha(0f);
-        box.setTranslationY(-Env.dp(a, 10));
-        box.animate().scaleX(1f).scaleY(1f).alpha(1f).translationY(0)
-                .setDuration(260)
-                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f))
-                .start();
+        linearLayout5.measure(0, 0);
+        popupWindow4.showAsDropDown(view, view.getWidth() - linearLayout5.getMeasuredWidth(), Env.dp(activity, 8.0f));
+        linearLayout5.setPivotX(linearLayout5.getMeasuredWidth());
+        linearLayout5.setPivotY(0.0f);
+        linearLayout5.setScaleX(0.82f);
+        linearLayout5.setScaleY(0.82f);
+        linearLayout5.setAlpha(0.0f);
+        linearLayout5.setTranslationY(-Env.dp(activity, 10.0f));
+        linearLayout5.animate().scaleX(1.0f).scaleY(1.0f).alpha(1.0f).translationY(0.0f).setDuration(260L).setInterpolator(new DecelerateInterpolator(1.6f)).start();
     }
 
-    /** 点是否在菜单 bounds 外扩 expandPx 的范围内（长按拖动的取消阈值）。 */
-    private static boolean insideExpanded(View box, int rawX, int rawY, int expandPx) {
-        int[] loc = new int[2];
-        box.getLocationOnScreen(loc);
-        return rawX >= loc[0] - expandPx && rawX < loc[0] + box.getWidth() + expandPx
-                && rawY >= loc[1] - expandPx && rawY < loc[1] + box.getHeight() + expandPx;
+    /* JADX INFO: Access modifiers changed from: private */
+    public static boolean insideExpanded(View view, int i, int i2, int i3) {
+        int[] iArr = new int[2];
+        view.getLocationOnScreen(iArr);
+        int i4 = iArr[0];
+        if (i < i4 - i3 || i >= i4 + view.getWidth() + i3) {
+            return false;
+        }
+        int i5 = iArr[1];
+        return i2 >= i5 - i3 && i2 < (i5 + view.getHeight()) + i3;
     }
 
-    /** 刷新各行背景：悬停行半透金黄（仅长按后），原选中行实心金黄，其余透明。 */
-    private static void paintRows(LinearLayout[] rows, int hover, int selected,
-                                  boolean highlight, Activity a) {
-        for (int j = 0; j < rows.length; j++) {
-            if (j == hover && highlight)
-                rows[j].setBackground(solidBg(0x55F1BF26, 14, a));
-            else if (j == selected)
-                rows[j].setBackground(solidBg(0xFFF1BF26, 14, a));
-            else rows[j].setBackground(null);
+    /* JADX INFO: Access modifiers changed from: private */
+    public static void paintRows(LinearLayout[] linearLayoutArr, int i, int i2, boolean z, Activity activity) {
+        for (int i3 = 0; i3 < linearLayoutArr.length; i3++) {
+            if (i3 == i && z) {
+                linearLayoutArr[i3].setBackground(solidBg(1441906470, 14.0f, activity));
+            } else if (i3 == i2) {
+                linearLayoutArr[i3].setBackground(solidBg(-934106, 14.0f, activity));
+            } else {
+                linearLayoutArr[i3].setBackground(null);
+            }
         }
     }
 }

@@ -1,16 +1,17 @@
 package com.fx.relay;
 
 import android.content.res.ColorStateList;
+import android.graphics.Canvas;
+import android.graphics.DashPathEffect;
 import android.graphics.Insets;
+import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.text.Editable;
 import android.text.InputFilter;
-import android.text.SpannableString;
 import android.text.TextWatcher;
-import android.text.style.RelativeSizeSpan;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
@@ -25,19 +26,17 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
-import androidx.annotation.VisibleForTesting;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 
-/* loaded from: classes.dex */
+/* Recovered from the v1.7 APK and cleaned for rebuilding. */
 public final class FloatWin {
     private static final int BOX_DP = 96;
     private static final int[] DOT_COLORS = {-14776091, -13730510, -1684967, -9823334, -16743537};
     private static final int FORM_DP = 238;
-    private static final int MARKER_DP = 62;
+    private static final int MARKER_DP = 31;
     private static final int POINT_PAGE_DP = 208;
     WinCfg cfg;
     private boolean dragging;
@@ -48,6 +47,7 @@ public final class FloatWin {
     private LinearLayout formBox;
     private boolean held;
     final int id;
+    private View lineView;
     private WindowManager.LayoutParams lp;
     private TextView name;
     private View ptForm;
@@ -65,6 +65,8 @@ public final class FloatWin {
     private long lastExclPush = 0;
     private final List<View> dots = new ArrayList();
     private final List<WindowManager.LayoutParams> dotLps = new ArrayList();
+    private final List<View> endDots = new ArrayList();
+    private final List<WindowManager.LayoutParams> endLps = new ArrayList();
     private boolean recSwitchOn = false;
     private final Handler recHandler = new Handler(Looper.getMainLooper());
     private boolean recBlinkOn = false;
@@ -74,13 +76,14 @@ public final class FloatWin {
             if (FloatWin.this.recFab == null) {
                 return;
             }
-            if (FloatWin.this.svc.recWin() == FloatWin.this.id) {
-                FloatWin.this.recBlinkOn = !FloatWin.this.recBlinkOn;
-                FloatWin.this.recFab.setAlpha(FloatWin.this.recBlinkOn ? 1.0f : 0.35f);
-                FloatWin.this.recHandler.postDelayed(this, 450L);
+            if (FloatWin.this.svc.recWin() != FloatWin.this.id) {
+                FloatWin.this.recFab.setAlpha(1.0f);
                 return;
             }
-            FloatWin.this.recFab.setAlpha(1.0f);
+            FloatWin floatWin = FloatWin.this;
+            floatWin.recBlinkOn = !floatWin.recBlinkOn;
+            FloatWin.this.recFab.setAlpha(FloatWin.this.recBlinkOn ? 1.0f : 0.35f);
+            FloatWin.this.recHandler.postDelayed(this, 450L);
         }
     };
 
@@ -96,9 +99,9 @@ public final class FloatWin {
         this.cfg = WinStore.get(relayService, i);
     }
 
-    /** 语言切换后刷新已显示悬浮窗的文案（展开表单重建，录制按钮同步）。 */
     public void rebuildLang() {
         closePointForm();
+        rebuildDots();
         if (this.expanded) {
             buildForm();
         }
@@ -110,10 +113,10 @@ public final class FloatWin {
     }
 
     public int dotColor() {
-        return DOT_COLORS[this.id % DOT_COLORS.length];
+        int[] iArr = DOT_COLORS;
+        return iArr[this.id % iArr.length];
     }
 
-    /* JADX INFO: Access modifiers changed from: private */
     public int dp(float f) {
         return Env.dp(this.svc, f);
     }
@@ -138,8 +141,9 @@ public final class FloatWin {
         }
         this.cfg = WinStore.get(this.svc, this.id);
         try {
-            this.root = LayoutInflater.from(this.svc).inflate(R.layout.overlay_win, (ViewGroup) null);
-            this.face = this.root.findViewById(R.id.winFace);
+            View viewInflate = LayoutInflater.from(this.svc).inflate(R.layout.overlay_win, (ViewGroup) null);
+            this.root = viewInflate;
+            this.face = viewInflate.findViewById(R.id.winFace);
             this.form = (ScrollView) this.root.findViewById(R.id.winForm);
             this.formBox = (LinearLayout) this.root.findViewById(R.id.winFormBox);
             this.lp = baseLp(boxW(), boxH());
@@ -162,7 +166,7 @@ public final class FloatWin {
             this.svc.pushExcl();
         } catch (Throwable th) {
             this.root = null;
-            Toast.makeText(this.svc, Lang.t("无法显示悬浮窗: ", "Can't show floating window: ") + th.getMessage(), 1).show();
+            SysToast.show(this.svc, Lang.t("无法显示悬浮窗: ", "Can't show floating window: ") + th.getMessage(), 1);
         }
     }
 
@@ -175,15 +179,17 @@ public final class FloatWin {
             while (it.hasNext()) {
                 this.wm.removeView(it.next());
             }
-        } catch (Throwable th) {
+        } catch (Throwable unused) {
         }
         this.dots.clear();
         this.dotLps.clear();
+        removeEndsAndLine();
         try {
-            if (this.root != null) {
-                this.wm.removeView(this.root);
+            View view = this.root;
+            if (view != null) {
+                this.wm.removeView(view);
             }
-        } catch (Throwable th2) {
+        } catch (Throwable unused2) {
         }
         this.root = null;
         this.lp = null;
@@ -201,15 +207,12 @@ public final class FloatWin {
     }
 
     static boolean lambda$press$0(Runnable runnable, View view, MotionEvent motionEvent) {
-        switch (motionEvent.getActionMasked()) {
-            case WinCfg.ACT_SIMUL /* 0 */:
-                view.setAlpha(0.5f);
-                runnable.run();
-                break;
-            case 1:
-            case VisibleForTesting.PACKAGE_PRIVATE /* 3 */:
-                view.setAlpha(1.0f);
-                break;
+        int actionMasked = motionEvent.getActionMasked();
+        if (actionMasked == 0) {
+            view.setAlpha(0.5f);
+            runnable.run();
+        } else if (actionMasked == 1 || actionMasked == 3) {
+            view.setAlpha(1.0f);
         }
         return true;
     }
@@ -226,55 +229,56 @@ public final class FloatWin {
         });
     }
 
-    /* JADX WARN: Can't fix incorrect switch cases order, some code will duplicate */
     public boolean lambda$bindGear$1(float[] fArr, int[] iArr, boolean[] zArr, View view, MotionEvent motionEvent) {
-        switch (motionEvent.getActionMasked()) {
-            case WinCfg.ACT_SIMUL /* 0 */:
-                fArr[0] = motionEvent.getRawX();
-                fArr[1] = motionEvent.getRawY();
-                iArr[0] = this.lp.x;
-                iArr[1] = this.lp.y;
-                zArr[0] = false;
-                view.setAlpha(0.5f);
-                return true;
-            case 1:
-                view.setAlpha(1.0f);
-                if (zArr[0]) {
-                    savePos();
-                    this.svc.pushExcl();
-                } else {
-                    if (this.svc.isRunning(this.id) || this.svc.recWin() == this.id) {
-                        this.svc.stopWin(this.id);
-                    }
-                    setExpanded(true);
-                }
-                return true;
-            case 2:
-                if (!zArr[0]) {
-                    float scaledTouchSlop = ViewConfiguration.get(this.svc).getScaledTouchSlop();
-                    zArr[0] = Math.abs(motionEvent.getRawX() - fArr[0]) > scaledTouchSlop || Math.abs(motionEvent.getRawY() - fArr[1]) > scaledTouchSlop;
-                }
-                if (zArr[0]) {
-                    this.lp.x = (int) (iArr[0] + (motionEvent.getRawX() - fArr[0]));
-                    this.lp.y = (int) (iArr[1] + (motionEvent.getRawY() - fArr[1]));
-                    clampLp();
-                    try {
-                        this.wm.updateViewLayout(this.root, this.lp);
-                    } catch (Throwable th) {
-                    }
-                    pushExclMoving();
-                }
-                return true;
-            case VisibleForTesting.PACKAGE_PRIVATE /* 3 */:
-                view.setAlpha(1.0f);
-                if (zArr[0]) {
-                    savePos();
-                    this.svc.pushExcl();
-                }
-                return true;
-            default:
-                return true;
+        int actionMasked = motionEvent.getActionMasked();
+        if (actionMasked == 0) {
+            fArr[0] = motionEvent.getRawX();
+            fArr[1] = motionEvent.getRawY();
+            iArr[0] = this.lp.x;
+            iArr[1] = this.lp.y;
+            zArr[0] = false;
+            view.setAlpha(0.5f);
+            return true;
         }
+        if (actionMasked == 1) {
+            view.setAlpha(1.0f);
+            if (zArr[0]) {
+                savePos();
+                this.svc.pushExcl();
+            } else {
+                if (this.svc.isRunning(this.id) || this.svc.recWin() == this.id) {
+                    this.svc.stopWin(this.id);
+                }
+                setExpanded(true);
+            }
+            return true;
+        }
+        if (actionMasked != 2) {
+            if (actionMasked != 3) {
+                return true;
+            }
+            view.setAlpha(1.0f);
+            if (zArr[0]) {
+                savePos();
+                this.svc.pushExcl();
+            }
+            return true;
+        }
+        if (!zArr[0]) {
+            float scaledTouchSlop = ViewConfiguration.get(this.svc).getScaledTouchSlop();
+            zArr[0] = Math.abs(motionEvent.getRawX() - fArr[0]) > scaledTouchSlop || Math.abs(motionEvent.getRawY() - fArr[1]) > scaledTouchSlop;
+        }
+        if (zArr[0]) {
+            this.lp.x = (int) (iArr[0] + (motionEvent.getRawX() - fArr[0]));
+            this.lp.y = (int) (iArr[1] + (motionEvent.getRawY() - fArr[1]));
+            clampLp();
+            try {
+                this.wm.updateViewLayout(this.root, this.lp);
+            } catch (Throwable unused) {
+            }
+            pushExclMoving();
+        }
+        return true;
     }
 
     private void bind() {
@@ -300,137 +304,147 @@ public final class FloatWin {
         this.svc.toggleWin(this.id);
     }
 
-    /* JADX WARN: Can't fix incorrect switch cases order, some code will duplicate */
+    /* JADX WARN: Code duplicated, block: B:48:0x00eb  */
     public boolean lambda$bind$3(View view, MotionEvent motionEvent) {
-        switch (motionEvent.getActionMasked()) {
-            case WinCfg.ACT_SIMUL /* 0 */:
-                this.downRaw[0] = motionEvent.getRawX();
-                this.downRaw[1] = motionEvent.getRawY();
-                this.dragStart[0] = this.lp.x;
-                this.dragStart[1] = this.lp.y;
-                this.dragging = false;
-                view.setAlpha(0.8f);
-                if (this.cfg.trigger == 1) {
-                    this.held = true;
-                    if (this.cfg.action == 2) {
-                        this.svc.playWin(this.id, true);
-                    } else {
-                        this.svc.startWin(this.id);
-                    }
-                }
-                return true;
-            case 1:
-                view.setAlpha(1.0f);
-                if (this.dragging) {
-                    this.dragging = false;
-                    savePos();
-                    this.svc.pushExcl();
-                    if (this.held) {
-                        this.held = false;
-                        this.svc.stopWin(this.id);
-                    }
-                } else if (this.cfg.trigger == 1) {
-                    if (this.held) {
-                        this.held = false;
-                        this.svc.stopWin(this.id);
-                    }
-                } else if (this.cfg.action == 2) {
-                    if (this.svc.isRunning(this.id) || this.svc.recWin() == this.id) {
-                        this.svc.stopWin(this.id);
-                    } else {
-                        this.svc.playWin(this.id);
-                    }
+        int actionMasked = motionEvent.getActionMasked();
+        if (actionMasked == 0) {
+            this.downRaw[0] = motionEvent.getRawX();
+            this.downRaw[1] = motionEvent.getRawY();
+            this.dragStart[0] = this.lp.x;
+            this.dragStart[1] = this.lp.y;
+            this.dragging = false;
+            view.setAlpha(0.8f);
+            if (this.cfg.trigger == 1) {
+                this.held = true;
+                if (this.cfg.action == 2) {
+                    this.svc.playWin(this.id, true);
                 } else {
-                    this.svc.toggleWin(this.id);
+                    this.svc.startWin(this.id);
                 }
-                return true;
-            case 2:
-                if (!this.dragging) {
-                    float fAbs = Math.abs(motionEvent.getRawX() - this.downRaw[0]);
-                    float fAbs2 = Math.abs(motionEvent.getRawY() - this.downRaw[1]);
-                    float scaledTouchSlop = ViewConfiguration.get(this.svc).getScaledTouchSlop();
-                    if (fAbs > scaledTouchSlop || fAbs2 > scaledTouchSlop) {
-                        this.dragging = true;
-                    }
-                }
-                if (this.dragging && this.cfg.drag) {
-                    this.lp.x = (int) (this.dragStart[0] + (motionEvent.getRawX() - this.downRaw[0]));
-                    this.lp.y = (int) (this.dragStart[1] + (motionEvent.getRawY() - this.downRaw[1]));
-                    clampLp();
-                    try {
-                        this.wm.updateViewLayout(this.root, this.lp);
-                    } catch (Throwable th) {
-                    }
-                    pushExclMoving();
-                }
-                return true;
-            case VisibleForTesting.PACKAGE_PRIVATE /* 3 */:
-                view.setAlpha(1.0f);
-                if (this.dragging) {
-                    this.dragging = false;
-                    savePos();
-                }
-                this.held = false;
-                return true;
-            default:
-                return true;
+            }
+            return true;
         }
-    }
-
-    /* JADX WARN: Can't fix incorrect switch cases order, some code will duplicate */
-    public boolean lambda$bind$4(float[] fArr, int[] iArr, View view, MotionEvent motionEvent) {
-        switch (motionEvent.getActionMasked()) {
-            case WinCfg.ACT_SIMUL /* 0 */:
-                fArr[0] = motionEvent.getRawX();
-                fArr[1] = motionEvent.getRawY();
-                iArr[0] = this.lp.x;
-                iArr[1] = this.lp.y;
-                return true;
-            case 1:
-            case VisibleForTesting.PACKAGE_PRIVATE /* 3 */:
+        if (actionMasked == 1) {
+            view.setAlpha(1.0f);
+            if (this.dragging) {
+                this.dragging = false;
                 savePos();
                 this.svc.pushExcl();
+                if (this.held) {
+                    this.held = false;
+                    this.svc.stopWin(this.id);
+                }
+            } else if (this.cfg.trigger == 1) {
+                if (this.held) {
+                    this.held = false;
+                    this.svc.stopWin(this.id);
+                }
+            } else if (this.cfg.action == 2) {
+                if (this.svc.isRunning(this.id)) {
+                    this.svc.stopWin(this.id);
+                } else {
+                    int iRecWin = this.svc.recWin();
+                    int i = this.id;
+                    if (iRecWin == i) {
+                        this.svc.stopWin(this.id);
+                    } else {
+                        this.svc.playWin(i);
+                    }
+                }
+            } else {
+                this.svc.toggleWin(this.id);
+            }
+            return true;
+        }
+        if (actionMasked != 2) {
+            if (actionMasked != 3) {
                 return true;
-            case 2:
+            }
+            view.setAlpha(1.0f);
+            if (this.dragging) {
+                this.dragging = false;
+                savePos();
+            }
+            this.held = false;
+            return true;
+        }
+        if (!this.dragging) {
+            float fAbs = Math.abs(motionEvent.getRawX() - this.downRaw[0]);
+            float fAbs2 = Math.abs(motionEvent.getRawY() - this.downRaw[1]);
+            float scaledTouchSlop = ViewConfiguration.get(this.svc).getScaledTouchSlop();
+            if (fAbs > scaledTouchSlop || fAbs2 > scaledTouchSlop) {
+                this.dragging = true;
+            }
+        }
+        if (this.dragging && this.cfg.drag) {
+            this.lp.x = (int) (this.dragStart[0] + (motionEvent.getRawX() - this.downRaw[0]));
+            this.lp.y = (int) (this.dragStart[1] + (motionEvent.getRawY() - this.downRaw[1]));
+            clampLp();
+            try {
+                this.wm.updateViewLayout(this.root, this.lp);
+            } catch (Throwable unused) {
+            }
+            pushExclMoving();
+        }
+        return true;
+    }
+
+    public boolean lambda$bind$4(float[] fArr, int[] iArr, View view, MotionEvent motionEvent) {
+        int actionMasked = motionEvent.getActionMasked();
+        if (actionMasked == 0) {
+            fArr[0] = motionEvent.getRawX();
+            fArr[1] = motionEvent.getRawY();
+            iArr[0] = this.lp.x;
+            iArr[1] = this.lp.y;
+            return true;
+        }
+        if (actionMasked != 1) {
+            if (actionMasked == 2) {
                 this.lp.x = (int) (iArr[0] + (motionEvent.getRawX() - fArr[0]));
                 this.lp.y = (int) (iArr[1] + (motionEvent.getRawY() - fArr[1]));
                 clampLp();
                 try {
                     this.wm.updateViewLayout(this.root, this.lp);
-                } catch (Throwable th) {
+                } catch (Throwable unused) {
                 }
                 return true;
-            default:
+            }
+            if (actionMasked != 3) {
                 return true;
+            }
         }
+        savePos();
+        this.svc.pushExcl();
+        return true;
     }
 
-    /* JADX WARN: Can't fix incorrect switch cases order, some code will duplicate */
     public boolean dragTouch(View view, MotionEvent motionEvent) {
-        switch (motionEvent.getActionMasked()) {
-            case WinCfg.ACT_SIMUL /* 0 */:
-                this.downRaw[0] = motionEvent.getRawX();
-                this.downRaw[1] = motionEvent.getRawY();
-                this.dragStart[0] = this.lp.x;
-                this.dragStart[1] = this.lp.y;
-                return true;
-            case 1:
-            case VisibleForTesting.PACKAGE_PRIVATE /* 3 */:
-                savePos();
-                this.svc.pushExcl();
-                return true;
-            case 2:
+        int actionMasked = motionEvent.getActionMasked();
+        if (actionMasked == 0) {
+            this.downRaw[0] = motionEvent.getRawX();
+            this.downRaw[1] = motionEvent.getRawY();
+            this.dragStart[0] = this.lp.x;
+            this.dragStart[1] = this.lp.y;
+            return true;
+        }
+        if (actionMasked != 1) {
+            if (actionMasked == 2) {
                 this.lp.x = (int) (this.dragStart[0] + (motionEvent.getRawX() - this.downRaw[0]));
                 this.lp.y = (int) (this.dragStart[1] + (motionEvent.getRawY() - this.downRaw[1]));
                 clampLp();
                 try {
                     this.wm.updateViewLayout(this.root, this.lp);
-                } catch (Throwable th) {
+                } catch (Throwable unused) {
                 }
                 return true;
-            default:
+            }
+            if (actionMasked != 3) {
                 return true;
+            }
         }
+        savePos();
+        this.svc.pushExcl();
+        return true;
     }
 
     private void clampLp() {
@@ -440,8 +454,12 @@ public final class FloatWin {
         if (width <= 0 || height <= 0) {
             return;
         }
-        this.lp.x = Math.max(-this.offX, Math.min((iArrRealSize[0] - width) - this.offX, this.lp.x));
-        this.lp.y = Math.max(-this.offY, Math.min((iArrRealSize[1] - height) - this.offY, this.lp.y));
+        WindowManager.LayoutParams layoutParams = this.lp;
+        int i = this.offX;
+        layoutParams.x = Math.max(-i, Math.min((iArrRealSize[0] - width) - i, layoutParams.x));
+        WindowManager.LayoutParams layoutParams2 = this.lp;
+        int i2 = this.offY;
+        layoutParams2.y = Math.max(-i2, Math.min((iArrRealSize[1] - height) - i2, layoutParams2.y));
     }
 
     public void layoutSelf() {
@@ -460,7 +478,7 @@ public final class FloatWin {
         this.lp.y = iMin2 - this.offY;
         try {
             this.wm.updateViewLayout(this.root, this.lp);
-        } catch (Throwable th) {
+        } catch (Throwable unused) {
         }
     }
 
@@ -474,18 +492,20 @@ public final class FloatWin {
     }
 
     private void savePos() {
-        if (this.root == null) {
+        View view = this.root;
+        if (view == null) {
             return;
         }
         int[] iArr = new int[2];
-        this.root.getLocationOnScreen(iArr);
+        view.getLocationOnScreen(iArr);
         this.cfg.x = iArr[0] - this.offX;
         this.cfg.y = iArr[1] - this.offY;
         WinStore.save(this.svc, this.cfg);
     }
 
     private void measureOffset() {
-        if (this.root == null || this.lp == null || this.root.getWidth() <= 0) {
+        View view = this.root;
+        if (view == null || this.lp == null || view.getWidth() <= 0) {
             return;
         }
         int[] iArr = new int[2];
@@ -498,9 +518,10 @@ public final class FloatWin {
             if (this.offY == 0 && insets.top > 0) {
                 this.offY = insets.top;
             }
-            if (this.offX == 0 && insets.left > 0) {
-                this.offX = insets.left;
+            if (this.offX != 0 || insets.left <= 0) {
+                return;
             }
+            this.offX = insets.left;
         }
     }
 
@@ -535,17 +556,18 @@ public final class FloatWin {
         if (textView2 != null) {
             textView2.setVisibility(8);
         }
-        if (this.lp != null) {
+        WindowManager.LayoutParams layoutParams = this.lp;
+        if (layoutParams != null) {
             if (this.expanded) {
-                this.lp.width = dp(f * 238.0f);
+                layoutParams.width = dp(f * 238.0f);
                 this.lp.height = -2;
             } else {
-                this.lp.width = boxW();
+                layoutParams.width = boxW();
                 this.lp.height = boxH();
             }
             try {
                 this.wm.updateViewLayout(this.root, this.lp);
-            } catch (Throwable th) {
+            } catch (Throwable unused) {
             }
         }
     }
@@ -705,7 +727,7 @@ public final class FloatWin {
                 }
                 try {
                     intSink.on(Integer.parseInt(editable.toString()));
-                } catch (Exception e) {
+                } catch (Exception unused) {
                 }
             }
         });
@@ -743,7 +765,7 @@ public final class FloatWin {
                 try {
                     FloatWin.this.cfg.speed = Float.parseFloat(editable.toString());
                     FloatWin.this.commitQuiet();
-                } catch (Exception e) {
+                } catch (Exception unused) {
                 }
             }
         });
@@ -785,16 +807,20 @@ public final class FloatWin {
     }
 
     private void buildForm() {
-        final boolean z;
-        boolean z2;
-        boolean z3;
-        if (this.formBox != null) {
+        String str;
+        String str2;
+        String str3;
+        String str4;
+        String str5;
+        String str6;
+        LinearLayout linearLayout = this.formBox;
+        if (linearLayout != null) {
             this.formBinding = true;
-            this.formBox.removeAllViews();
-            LinearLayout linearLayout = new LinearLayout(this.svc);
-            linearLayout.setOrientation(0);
-            linearLayout.setGravity(16);
-            linearLayout.setOnTouchListener(new View.OnTouchListener() { // from class: com.fx.relay.FloatWin.12
+            linearLayout.removeAllViews();
+            LinearLayout linearLayout2 = new LinearLayout(this.svc);
+            linearLayout2.setOrientation(0);
+            linearLayout2.setGravity(16);
+            linearLayout2.setOnTouchListener(new View.OnTouchListener() { // from class: com.fx.relay.FloatWin.12
                 @Override // android.view.View.OnTouchListener
                 public final boolean onTouch(View view, MotionEvent motionEvent) {
                     return FloatWin.this.dragTouch(view, motionEvent);
@@ -802,7 +828,7 @@ public final class FloatWin {
             });
             TextView textViewTv = tv(this.cfg.name, 11.0f, -15723496, true);
             textViewTv.setLayoutParams(new LinearLayout.LayoutParams(0, dp(30.0f), 1.0f));
-            linearLayout.addView(textViewTv);
+            linearLayout2.addView(textViewTv);
             TextView textViewChipGray = chipGray(Lang.t("收起", "Close"), 10.0f);
             textViewChipGray.setLayoutParams(new LinearLayout.LayoutParams(dp(52.0f), dp(30.0f)));
             textViewChipGray.setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.FloatWin.13
@@ -811,172 +837,197 @@ public final class FloatWin {
                     FloatWin.this.lambda$buildForm$9(view);
                 }
             });
-            linearLayout.addView(textViewChipGray);
-            this.formBox.addView(linearLayout);
+            linearLayout2.addView(textViewChipGray);
+            this.formBox.addView(linearLayout2);
             addRow(chipRow(new String[]{Lang.t("点击", "Tap"), Lang.t("按住", "Hold")}, this.cfg.trigger, new int[]{0, 1}, 1), 6);
             addRow(chipRow(new String[]{Lang.t("同时", "Together"), Lang.t("顺序", "In order"), Lang.t("录制", "Recording")}, this.cfg.action, new int[]{0, 1, 2}, 0), 4);
-            if (this.cfg.action == 2) {
-                z = true;
-            } else {
-                z = false;
-            }
+            final boolean z = this.cfg.action == 2;
             WinCfg winCfg = this.cfg;
             int i = z ? winCfg.recCount : winCfg.count;
-            if (i <= 0) {
-                z2 = true;
-            } else {
-                z2 = false;
-            }
+            boolean z2 = i <= 0;
             EditText editTextNumField = numField(i <= 0 ? "0" : String.valueOf(i), 58, 7, new IntSink() { // from class: com.fx.relay.FloatWin.14
                 @Override // com.fx.relay.FloatWin.IntSink
                 public final void on(int i2) {
                     FloatWin.this.lambda$buildForm$10(z, i2);
                 }
             });
-            if (!z2) {
-                z3 = true;
-            } else {
-                z3 = false;
-            }
-            editTextNumField.setEnabled(z3);
+            editTextNumField.setEnabled(!z2);
             editTextNumField.setAlpha(z2 ? 0.4f : 1.0f);
             CheckBox checkBoxSmallCheck = smallCheck(Lang.t("无限", "∞"), z2);
             checkBoxSmallCheck.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() { // from class: com.fx.relay.FloatWin.15
                 @Override // android.widget.CompoundButton.OnCheckedChangeListener
-                public final void onCheckedChanged(CompoundButton compoundButton, boolean z4) {
-                    FloatWin.this.lambda$buildForm$11(z, compoundButton, z4);
+                public final void onCheckedChanged(CompoundButton compoundButton, boolean z3) {
+                    FloatWin.this.lambda$buildForm$11(z, compoundButton, z3);
                 }
             });
             addRow(fieldRow(Lang.t("次数", "Count"), editTextNumField, null, checkBoxSmallCheck, 0), 4);
             if (this.cfg.action != 2) {
-                LinearLayout linearLayout2 = new LinearLayout(this.svc);
-                linearLayout2.setOrientation(0);
-                linearLayout2.setGravity(16);
+                LinearLayout linearLayout3 = new LinearLayout(this.svc);
+                linearLayout3.setOrientation(0);
+                linearLayout3.setGravity(16);
                 TextView textViewTv2 = tv(Lang.t("触点 ", "Points ") + (WinStore.points(this.svc, this.id).length / 2), 10.0f, -10853262, false);
                 textViewTv2.setLayoutParams(new LinearLayout.LayoutParams(dp(44.0f), dp(28.0f)));
-                linearLayout2.addView(textViewTv2);
-                TextView textViewChip = chip("＋", false, 12.0f);
+                linearLayout3.addView(textViewTv2);
+                TextView textViewChip = chip("−", false, 12.0f);
                 LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(dp(28.0f), dp(28.0f));
-                layoutParams.setMarginStart(dp(2.0f));
+                layoutParams.setMarginStart(dp(3.0f));
                 textViewChip.setLayoutParams(layoutParams);
                 textViewChip.setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.FloatWin.16
-                    @Override // android.view.View.OnClickListener
-                    public final void onClick(View view) {
-                        FloatWin.this.lambda$buildForm$12(view);
-                    }
-                });
-                linearLayout2.addView(textViewChip);
-                TextView textViewChip2 = chip("−", false, 12.0f);
-                LinearLayout.LayoutParams layoutParams2 = new LinearLayout.LayoutParams(dp(28.0f), dp(28.0f));
-                layoutParams2.setMarginStart(dp(3.0f));
-                textViewChip2.setLayoutParams(layoutParams2);
-                textViewChip2.setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.FloatWin.17
                     @Override // android.view.View.OnClickListener
                     public final void onClick(View view) {
                         FloatWin.this.lambda$buildForm$13(view);
                     }
                 });
-                linearLayout2.addView(textViewChip2);
-                TextView textViewChip3 = chip(this.cfg.dots ? Lang.t("显示", "Show") : Lang.t("隐藏", "Hide"), this.cfg.dots, 10.0f);
-                LinearLayout.LayoutParams layoutParams3 = new LinearLayout.LayoutParams(dp(52.0f), dp(28.0f));
-                layoutParams3.setMarginStart(dp(3.0f));
-                textViewChip3.setLayoutParams(layoutParams3);
-                textViewChip3.setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.FloatWin.18
+                linearLayout3.addView(textViewChip);
+                if (this.cfg.dots) {
+                    str5 = "显示";
+                    str6 = "Show";
+                } else {
+                    str5 = "隐藏";
+                    str6 = "Hide";
+                }
+                TextView textViewChip2 = chip(Lang.t(str5, str6), this.cfg.dots, 10.0f);
+                LinearLayout.LayoutParams layoutParams2 = new LinearLayout.LayoutParams(dp(52.0f), dp(28.0f));
+                layoutParams2.setMarginStart(dp(3.0f));
+                textViewChip2.setLayoutParams(layoutParams2);
+                textViewChip2.setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.FloatWin.17
                     @Override // android.view.View.OnClickListener
                     public final void onClick(View view) {
                         FloatWin.this.lambda$buildForm$14(view);
                     }
                 });
-                linearLayout2.addView(textViewChip3);
-                addRow(linearLayout2, 4);
+                linearLayout3.addView(textViewChip2);
+                addRow(linearLayout3, 4);
+                addRow(addPointRow(Lang.t("--点击", "--Tap"), 0), 2);
+                addRow(addPointRow(Lang.t("--滑动", "--Swipe"), 1), 2);
             }
-            LinearLayout linearLayout3 = new LinearLayout(this.svc);
-            linearLayout3.setOrientation(0);
-            linearLayout3.setGravity(16);
+            LinearLayout linearLayout4 = new LinearLayout(this.svc);
+            linearLayout4.setOrientation(0);
+            linearLayout4.setGravity(16);
             TextView textViewTv3 = tv(Lang.t("拖动", "Drag"), 10.0f, -10853262, false);
             textViewTv3.setLayoutParams(new LinearLayout.LayoutParams(dp(44.0f), dp(28.0f)));
-            linearLayout3.addView(textViewTv3);
-            TextView textViewChip4 = chip(Lang.t("开", "On"), this.cfg.drag, 10.0f);
+            linearLayout4.addView(textViewTv3);
+            TextView textViewChip3 = chip(Lang.t("开", "On"), this.cfg.drag, 10.0f);
+            LinearLayout.LayoutParams layoutParams3 = new LinearLayout.LayoutParams(dp(28.0f), dp(28.0f));
+            layoutParams3.setMarginStart(dp(2.0f));
+            textViewChip3.setLayoutParams(layoutParams3);
+            textViewChip3.setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.FloatWin.18
+                @Override // android.view.View.OnClickListener
+                public final void onClick(View view) {
+                    FloatWin.this.lambda$buildForm$15(view);
+                }
+            });
+            linearLayout4.addView(textViewChip3);
+            TextView textViewChip4 = chip(Lang.t("关", "Off"), !this.cfg.drag, 10.0f);
             LinearLayout.LayoutParams layoutParams4 = new LinearLayout.LayoutParams(dp(28.0f), dp(28.0f));
             layoutParams4.setMarginStart(dp(2.0f));
             textViewChip4.setLayoutParams(layoutParams4);
             textViewChip4.setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.FloatWin.19
                 @Override // android.view.View.OnClickListener
                 public final void onClick(View view) {
-                    FloatWin.this.lambda$buildForm$15(view);
-                }
-            });
-            linearLayout3.addView(textViewChip4);
-            TextView textViewChip5 = chip(Lang.t("关", "Off"), !this.cfg.drag, 10.0f);
-            LinearLayout.LayoutParams layoutParams5 = new LinearLayout.LayoutParams(dp(28.0f), dp(28.0f));
-            layoutParams5.setMarginStart(dp(2.0f));
-            textViewChip5.setLayoutParams(layoutParams5);
-            textViewChip5.setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.FloatWin.20
-                @Override // android.view.View.OnClickListener
-                public final void onClick(View view) {
                     FloatWin.this.lambda$buildForm$16(view);
                 }
             });
-            linearLayout3.addView(textViewChip5);
-            addRow(linearLayout3, 4);
+            linearLayout4.addView(textViewChip4);
+            addRow(linearLayout4, 4);
             if (this.cfg.action == 2) {
                 addRow(fieldRow(Lang.t("倍速", "Speed"), speedField(), "x", null, 0), 4);
-                LinearLayout linearLayout4 = new LinearLayout(this.svc);
-                linearLayout4.setOrientation(0);
-                linearLayout4.setGravity(16);
+                LinearLayout linearLayout5 = new LinearLayout(this.svc);
+                linearLayout5.setOrientation(0);
+                linearLayout5.setGravity(16);
                 TextView textViewTv4 = tv(Lang.t("录制开关", "Rec btn"), 10.0f, -10853262, false);
                 textViewTv4.setLayoutParams(new LinearLayout.LayoutParams(dp(58.0f), dp(28.0f)));
-                linearLayout4.addView(textViewTv4);
-                TextView textViewChip6 = chip(Lang.t("开", "On"), this.recSwitchOn, 10.0f);
+                linearLayout5.addView(textViewTv4);
+                TextView textViewChip5 = chip(Lang.t("开", "On"), this.recSwitchOn, 10.0f);
+                LinearLayout.LayoutParams layoutParams5 = new LinearLayout.LayoutParams(dp(28.0f), dp(28.0f));
+                layoutParams5.setMarginStart(dp(2.0f));
+                textViewChip5.setLayoutParams(layoutParams5);
+                textViewChip5.setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.FloatWin.20
+                    @Override // android.view.View.OnClickListener
+                    public void onClick(View view) {
+                        FloatWin.this.setRecSwitch(true);
+                    }
+                });
+                linearLayout5.addView(textViewChip5);
+                TextView textViewChip6 = chip(Lang.t("关", "Off"), !this.recSwitchOn, 10.0f);
                 LinearLayout.LayoutParams layoutParams6 = new LinearLayout.LayoutParams(dp(28.0f), dp(28.0f));
                 layoutParams6.setMarginStart(dp(2.0f));
                 textViewChip6.setLayoutParams(layoutParams6);
                 textViewChip6.setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.FloatWin.21
                     @Override // android.view.View.OnClickListener
                     public void onClick(View view) {
-                        FloatWin.this.setRecSwitch(true);
-                    }
-                });
-                linearLayout4.addView(textViewChip6);
-                TextView textViewChip7 = chip(Lang.t("关", "Off"), !this.recSwitchOn, 10.0f);
-                LinearLayout.LayoutParams layoutParams7 = new LinearLayout.LayoutParams(dp(28.0f), dp(28.0f));
-                layoutParams7.setMarginStart(dp(2.0f));
-                textViewChip7.setLayoutParams(layoutParams7);
-                textViewChip7.setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.FloatWin.22
-                    @Override // android.view.View.OnClickListener
-                    public void onClick(View view) {
                         FloatWin.this.setRecSwitch(false);
                     }
                 });
-                linearLayout4.addView(textViewChip7);
-                TextView textViewTv5 = tv(this.recSwitchOn ? Lang.t("录制按钮已显示", "Record button shown") : Lang.t("打开才显示录制按钮", "Turn on to show record button"), 9.0f, -10853262, false);
-                LinearLayout.LayoutParams layoutParams8 = new LinearLayout.LayoutParams(0, dp(28.0f), 1.0f);
-                layoutParams8.setMarginStart(dp(6.0f));
-                textViewTv5.setLayoutParams(layoutParams8);
-                linearLayout4.addView(textViewTv5);
-                addRow(linearLayout4, 4);
-                LinearLayout linearLayout5 = new LinearLayout(this.svc);
-                linearLayout5.setOrientation(0);
-                linearLayout5.setGravity(16);
-                TextView textViewTv6 = tv(this.cfg.hasRec ? Lang.t("已录制", "Recorded") : Lang.t("还没录制", "Not recorded"), 10.0f, -10853262, false);
+                linearLayout5.addView(textViewChip6);
+                if (this.recSwitchOn) {
+                    str = "录制按钮已显示";
+                    str2 = "Record button shown";
+                } else {
+                    str = "打开才显示录制按钮";
+                    str2 = "Turn on to show record button";
+                }
+                TextView textViewTv5 = tv(Lang.t(str, str2), 9.0f, -10853262, false);
+                LinearLayout.LayoutParams layoutParams7 = new LinearLayout.LayoutParams(0, dp(28.0f), 1.0f);
+                layoutParams7.setMarginStart(dp(6.0f));
+                textViewTv5.setLayoutParams(layoutParams7);
+                linearLayout5.addView(textViewTv5);
+                addRow(linearLayout5, 4);
+                LinearLayout linearLayout6 = new LinearLayout(this.svc);
+                linearLayout6.setOrientation(0);
+                linearLayout6.setGravity(16);
+                if (this.cfg.hasRec) {
+                    str3 = "已录制";
+                    str4 = "Recorded";
+                } else {
+                    str3 = "还没录制";
+                    str4 = "Not recorded";
+                }
+                TextView textViewTv6 = tv(Lang.t(str3, str4), 10.0f, -10853262, false);
                 textViewTv6.setLayoutParams(new LinearLayout.LayoutParams(0, dp(28.0f), 1.0f));
-                linearLayout5.addView(textViewTv6);
-                TextView textViewChip8 = chip(Lang.t("清除", "Clear"), false, 10.0f);
-                LinearLayout.LayoutParams layoutParams9 = new LinearLayout.LayoutParams(dp(46.0f), dp(28.0f));
-                layoutParams9.setMarginStart(dp(3.0f));
-                textViewChip8.setLayoutParams(layoutParams9);
-                textViewChip8.setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.FloatWin.23
+                linearLayout6.addView(textViewTv6);
+                TextView textViewChip7 = chip(Lang.t("清除", "Clear"), false, 10.0f);
+                LinearLayout.LayoutParams layoutParams8 = new LinearLayout.LayoutParams(dp(46.0f), dp(28.0f));
+                layoutParams8.setMarginStart(dp(3.0f));
+                textViewChip7.setLayoutParams(layoutParams8);
+                textViewChip7.setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.FloatWin.22
                     @Override // android.view.View.OnClickListener
                     public final void onClick(View view) {
                         FloatWin.this.lambda$buildForm$17(view);
                     }
                 });
-                linearLayout5.addView(textViewChip8);
-                addRow(linearLayout5, 4);
+                linearLayout6.addView(textViewChip7);
+                addRow(linearLayout6, 4);
             }
             this.formBinding = false;
             Ui.pressableAll(this.formBox);
         }
+    }
+
+    private LinearLayout addPointRow(String str, final int i) {
+        LinearLayout linearLayout = new LinearLayout(this.svc);
+        linearLayout.setOrientation(0);
+        linearLayout.setGravity(16);
+        TextView textViewTv = tv(str, 10.0f, -10853262, false);
+        LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(0, dp(28.0f), 1.0f);
+        layoutParams.setMarginStart(dp(18.0f));
+        textViewTv.setLayoutParams(layoutParams);
+        linearLayout.addView(textViewTv);
+        TextView textViewChip = chip(Lang.t("添加", "Add"), false, 10.0f);
+        textViewChip.setLayoutParams(new LinearLayout.LayoutParams(dp(52.0f), dp(28.0f)));
+        textViewChip.setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.FloatWin.23
+            @Override // android.view.View.OnClickListener
+            public void onClick(View view) {
+                if (!WinStore.addPoint(FloatWin.this.svc, FloatWin.this.id, i)) {
+                    SysToast.show(FloatWin.this.svc, Lang.t("最多 20 个触点", "Max 20 points"), 0);
+                } else {
+                    FloatWin.this.rebuildDots();
+                    FloatWin.this.commit();
+                }
+            }
+        });
+        linearLayout.addView(textViewChip);
+        return linearLayout;
     }
 
     public void lambda$buildForm$9(View view) {
@@ -1006,7 +1057,7 @@ public final class FloatWin {
 
     public void lambda$buildForm$12(View view) {
         if (!WinStore.addPoint(this.svc, this.id)) {
-            Toast.makeText(this.svc, Lang.t("最多 20 个触点", "Max 20 points"), 0).show();
+            SysToast.show(this.svc, Lang.t("最多 20 个触点", "Max 20 points"), 0);
         } else {
             rebuildDots();
             commit();
@@ -1015,7 +1066,7 @@ public final class FloatWin {
 
     public void lambda$buildForm$13(View view) {
         if (!WinStore.delPoint(this.svc, this.id)) {
-            Toast.makeText(this.svc, Lang.t("至少保留 1 个触点", "Keep at least 1 point"), 0).show();
+            SysToast.show(this.svc, Lang.t("已经没有触点了", "No points left"), 0);
         } else {
             rebuildDots();
             commit();
@@ -1023,7 +1074,8 @@ public final class FloatWin {
     }
 
     public void lambda$buildForm$14(View view) {
-        this.cfg.dots = !this.cfg.dots;
+        WinCfg winCfg = this.cfg;
+        winCfg.dots = !winCfg.dots;
         commit();
     }
 
@@ -1048,7 +1100,8 @@ public final class FloatWin {
         return String.format(Locale.US, this.cfg.speed < 10.0f ? "%.1f" : "%.0f", Float.valueOf(this.cfg.speed));
     }
 
-    private void commit() {
+    /* JADX INFO: Access modifiers changed from: private */
+    public void commit() {
         this.cfg.clamp();
         WinStore.save(this.svc, this.cfg);
         applyStyle();
@@ -1083,26 +1136,28 @@ public final class FloatWin {
             hideKeyboard();
         }
         applyStyle();
-        if (this.lp != null) {
+        WindowManager.LayoutParams layoutParams = this.lp;
+        if (layoutParams != null) {
             if (z) {
-                this.lp.flags &= -9;
+                layoutParams.flags &= -9;
                 this.lp.softInputMode = 32;
                 this.lp.width = dp(this.cfg.scale * 238.0f);
                 this.lp.height = -2;
             } else {
-                this.lp.flags |= 8;
+                layoutParams.flags |= 8;
                 this.lp.softInputMode = 0;
                 this.lp.width = boxW();
                 this.lp.height = boxH();
             }
             try {
                 this.wm.updateViewLayout(this.root, this.lp);
-            } catch (Throwable th) {
+            } catch (Throwable unused) {
             }
         }
         layoutSelf();
-        if (this.root != null) {
-            this.root.post(new Runnable() { // from class: com.fx.relay.FloatWin.24
+        View view = this.root;
+        if (view != null) {
+            view.post(new Runnable() { // from class: com.fx.relay.FloatWin.24
                 @Override // java.lang.Runnable
                 public final void run() {
                     FloatWin.this.layoutSelf();
@@ -1114,12 +1169,14 @@ public final class FloatWin {
     }
 
     private void hideKeyboard() {
+        View view;
         try {
             InputMethodManager inputMethodManager = (InputMethodManager) this.svc.getSystemService("input_method");
-            if (inputMethodManager != null && this.root != null) {
-                inputMethodManager.hideSoftInputFromWindow(this.root.getWindowToken(), 0);
+            if (inputMethodManager == null || (view = this.root) == null) {
+                return;
             }
-        } catch (Throwable th) {
+            inputMethodManager.hideSoftInputFromWindow(view.getWindowToken(), 0);
+        } catch (Throwable unused) {
         }
     }
 
@@ -1138,128 +1195,306 @@ public final class FloatWin {
     }
 
     private void labelMarker(TextView textView, int i, float f, float f2) {
-        String strValueOf = String.valueOf(i + 1);
-        SpannableString spannableString = new SpannableString(strValueOf + ("\n" + Math.round(f) + "," + Math.round(f2)));
-        spannableString.setSpan(new RelativeSizeSpan(0.62f), strValueOf.length(), spannableString.length(), 33);
-        textView.setText(spannableString);
+        textView.setText(String.valueOf(i + 1));
     }
 
-    private void rebuildDots() {
+    private void removeEndsAndLine() {
+        try {
+            Iterator<View> it = this.endDots.iterator();
+            while (it.hasNext()) {
+                this.wm.removeView(it.next());
+            }
+        } catch (Throwable unused) {
+        }
+        this.endDots.clear();
+        this.endLps.clear();
+        View view = this.lineView;
+        if (view != null) {
+            try {
+                this.wm.removeView(view);
+            } catch (Throwable unused2) {
+            }
+            this.lineView = null;
+        }
+    }
+
+    private final class SwipeLineView extends View {
+        private final Paint paint;
+
+        SwipeLineView() {
+            super(FloatWin.this.svc);
+            Paint paint = new Paint(1);
+            this.paint = paint;
+            paint.setColor(-14326805);
+            paint.setStrokeWidth(FloatWin.this.dp(2.0f));
+            paint.setPathEffect(new DashPathEffect(new float[]{FloatWin.this.dp(7.0f), FloatWin.this.dp(6.0f)}, 0.0f));
+        }
+
+        @Override // android.view.View
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            int[][] iArrSwipeData = WinStore.swipeData(FloatWin.this.svc, FloatWin.this.id);
+            int iDp = FloatWin.this.dp(31.0f) / 2;
+            for (int i = 0; i < FloatWin.this.dotLps.size() && i < iArrSwipeData.length; i++) {
+                if (iArrSwipeData[i][0] == 1) {
+                    WindowManager.LayoutParams layoutParams = (WindowManager.LayoutParams) FloatWin.this.dotLps.get(i);
+                    float f = layoutParams.x + FloatWin.this.offX + iDp;
+                    float f2 = layoutParams.y + FloatWin.this.offY + iDp;
+                    int[] iArr = iArrSwipeData[i];
+                    float f3 = iArr[1];
+                    float f4 = iArr[2];
+                    float f5 = f3;
+                    for (int i2 = 0; i2 < FloatWin.this.endDots.size(); i2++) {
+                        Object tag = ((View) FloatWin.this.endDots.get(i2)).getTag();
+                        if ((tag instanceof Integer) && ((Integer) tag).intValue() == i) {
+                            WindowManager.LayoutParams layoutParams2 = (WindowManager.LayoutParams) FloatWin.this.endLps.get(i2);
+                            f5 = layoutParams2.x + FloatWin.this.offX + iDp;
+                            f4 = layoutParams2.y + FloatWin.this.offY + iDp;
+                        }
+                    }
+                    canvas.drawLine(f, f2, f5, f4, this.paint);
+                }
+            }
+        }
+    }
+
+    /* JADX INFO: Access modifiers changed from: private */
+    public void rebuildDots() {
+        int i;
+        char c;
+        int i2;
         closePointForm();
         try {
             Iterator<View> it = this.dots.iterator();
             while (it.hasNext()) {
                 this.wm.removeView(it.next());
             }
-        } catch (Throwable th) {
+        } catch (Throwable unused) {
         }
         this.dots.clear();
         this.dotLps.clear();
-        if (this.root != null) {
-            float[] fArrPoints = WinStore.points(this.svc, this.id);
-            final int iDp = dp(62.0f);
-            int i = 0;
-            while (true) {
-                int i2 = i + 1;
-                if (i2 < fArrPoints.length) {
-                    final int i3 = i / 2;
-                    View viewInflate = LayoutInflater.from(this.svc).inflate(R.layout.overlay_dot, (ViewGroup) null);
-                    final TextView textView = (TextView) viewInflate.findViewById(R.id.dotLabel);
-                    labelMarker(textView, i3, fArrPoints[i], fArrPoints[i2]);
-                    GradientDrawable gradientDrawable = new GradientDrawable();
-                    gradientDrawable.setShape(1);
-                    gradientDrawable.setColor((dotColor() & 16777215) | (-872415232));
-                    gradientDrawable.setStroke(dp(1.0f), -1);
-                    viewInflate.setBackground(gradientDrawable);
-                    final WindowManager.LayoutParams layoutParamsBaseLp = baseLp(iDp, iDp);
-                    int i4 = iDp / 2;
-                    layoutParamsBaseLp.x = (((int) fArrPoints[i]) - i4) - this.offX;
-                    layoutParamsBaseLp.y = (((int) fArrPoints[i2]) - i4) - this.offY;
-                    final float[] fArr = new float[2];
-                    final int[] iArr = new int[2];
-                    viewInflate.setOnTouchListener(new View.OnTouchListener() { // from class: com.fx.relay.FloatWin.25
-                        @Override // android.view.View.OnTouchListener
-                        public final boolean onTouch(View view, MotionEvent motionEvent) {
-                            return FloatWin.this.lambda$rebuildDots$18(i3, fArr, iArr, iDp, textView, view, motionEvent);
-                        }
-                    });
-                    viewInflate.findViewById(R.id.dotCfg).setOnTouchListener(new View.OnTouchListener() { // from class: com.fx.relay.FloatWin.26
-                        @Override // android.view.View.OnTouchListener
-                        public final boolean onTouch(View view, MotionEvent motionEvent) {
-                            return FloatWin.this.lambda$rebuildDots$19(i3, layoutParamsBaseLp, view, motionEvent);
-                        }
-                    });
-                    try {
-                        this.wm.addView(viewInflate, layoutParamsBaseLp);
-                        this.dots.add(viewInflate);
-                        this.dotLps.add(layoutParamsBaseLp);
-                    } catch (Throwable th2) {
-                        Toast.makeText(this.svc, Lang.t("添加点位失败: ", "Failed to add point: ") + th2.getMessage(), 0).show();
+        removeEndsAndLine();
+        if (this.root == null) {
+            return;
+        }
+        float[] fArrPoints = WinStore.points(this.svc, this.id);
+        int[][] iArrSwipeData = WinStore.swipeData(this.svc, this.id);
+        final int iDp = dp(31.0f);
+        int length = iArrSwipeData.length;
+        int i3 = 0;
+        boolean z = false;
+        while (true) {
+            i = 1;
+            if (i3 >= length) {
+                break;
+            }
+            if (iArrSwipeData[i3][0] == 1) {
+                z = true;
+            }
+            i3++;
+        }
+        ViewGroup viewGroup = null;
+        if (z) {
+            try {
+                int[] iArrRealSize = Env.realSize(this.svc);
+                WindowManager.LayoutParams layoutParamsBaseLp = baseLp(iArrRealSize[0], iArrRealSize[1]);
+                layoutParamsBaseLp.flags |= 16;
+                layoutParamsBaseLp.x = -this.offX;
+                layoutParamsBaseLp.y = -this.offY;
+                SwipeLineView swipeLineView = new SwipeLineView();
+                this.lineView = swipeLineView;
+                this.wm.addView(swipeLineView, layoutParamsBaseLp);
+            } catch (Throwable unused2) {
+                this.lineView = null;
+            }
+        }
+        int i4 = 0;
+        while (true) {
+            int i5 = i4 + 1;
+            if (i5 < fArrPoints.length) {
+                final int i6 = i4 / 2;
+                View viewInflate = LayoutInflater.from(this.svc).inflate(R.layout.overlay_dot, viewGroup);
+                final TextView textView = (TextView) viewInflate.findViewById(R.id.dotLabel);
+                labelMarker(textView, i6, fArrPoints[i4], fArrPoints[i5]);
+                GradientDrawable gradientDrawable = new GradientDrawable();
+                gradientDrawable.setShape(i);
+                gradientDrawable.setColor((dotColor() & 16777215) | (-872415232));
+                gradientDrawable.setStroke(dp(1.0f), -1);
+                viewInflate.setBackground(gradientDrawable);
+                final WindowManager.LayoutParams layoutParamsBaseLp2 = baseLp(iDp, iDp);
+                int i7 = iDp / 2;
+                layoutParamsBaseLp2.x = (((int) fArrPoints[i4]) - i7) - this.offX;
+                layoutParamsBaseLp2.y = (((int) fArrPoints[i5]) - i7) - this.offY;
+                final float[] fArr = new float[2];
+                final int[] iArr = new int[2];
+                viewInflate.setOnTouchListener(new View.OnTouchListener() { // from class: com.fx.relay.FloatWin.25
+                    @Override // android.view.View.OnTouchListener
+                    public final boolean onTouch(View view, MotionEvent motionEvent) {
+                        return FloatWin.this.lambda$rebuildDots$18(i6, fArr, iArr, iDp, textView, view, motionEvent);
                     }
-                    i += 2;
-                } else {
-                    applyDotVisibility();
-                    return;
+                });
+                viewInflate.findViewById(R.id.dotCfg).setOnTouchListener(new View.OnTouchListener() { // from class: com.fx.relay.FloatWin.26
+                    @Override // android.view.View.OnTouchListener
+                    public final boolean onTouch(View view, MotionEvent motionEvent) {
+                        return FloatWin.this.lambda$rebuildDots$19(i6, layoutParamsBaseLp2, view, motionEvent);
+                    }
+                });
+                try {
+                    this.wm.addView(viewInflate, layoutParamsBaseLp2);
+                    this.dots.add(viewInflate);
+                    this.dotLps.add(layoutParamsBaseLp2);
+                    c = 0;
+                } catch (Throwable th) {
+                    c = 0;
+                    SysToast.show(this.svc, Lang.t("添加点位失败: ", "Failed to add point: ") + th.getMessage(), 0);
                 }
+                if (i6 < iArrSwipeData.length) {
+                    int[] iArr2 = iArrSwipeData[i6];
+                    i2 = 1;
+                    if (iArr2[c] == 1) {
+                        addEndMarker(i6, iArr2[1], iArr2[2], iDp);
+                    }
+                } else {
+                    i2 = 1;
+                }
+                i4 += 2;
+                i = i2;
+                viewGroup = null;
+            } else {
+                applyDotVisibility();
+                return;
             }
         }
     }
 
-    /* JADX WARN: Can't fix incorrect switch cases order, some code will duplicate */
-    public boolean lambda$rebuildDots$18(int i, float[] fArr, int[] iArr, int i2, TextView textView, View view, MotionEvent motionEvent) {
-        WindowManager.LayoutParams layoutParams = this.dotLps.get(i);
-        switch (motionEvent.getActionMasked()) {
-            case WinCfg.ACT_SIMUL /* 0 */:
-                fArr[0] = motionEvent.getRawX();
-                fArr[1] = motionEvent.getRawY();
-                iArr[0] = layoutParams.x;
-                iArr[1] = layoutParams.y;
-                view.setAlpha(0.7f);
-                return true;
-            case 1:
-            case VisibleForTesting.PACKAGE_PRIVATE /* 3 */:
-                view.setAlpha(1.0f);
-                syncPoints(i2);
-                refresh();
-                return true;
-            case 2:
-                int[] iArrRealSize = Env.realSize(this.svc);
-                layoutParams.x = (int) (iArr[0] + (motionEvent.getRawX() - fArr[0]));
-                layoutParams.y = (int) (iArr[1] + (motionEvent.getRawY() - fArr[1]));
-                layoutParams.x = Math.max(-this.offX, Math.min((iArrRealSize[0] - i2) - this.offX, layoutParams.x));
-                layoutParams.y = Math.max(-this.offY, Math.min((iArrRealSize[1] - i2) - this.offY, layoutParams.y));
-                try {
-                    this.wm.updateViewLayout(view, layoutParams);
-                } catch (Throwable th) {
+    /* JADX WARN: Type inference incomplete: some casts might be missing */
+    private void addEndMarker(final int i, int i2, int i3, final int i4) {
+        TextView textView = new TextView(this.svc);
+        textView.setText(Lang.t("终", "End"));
+        textView.setTextSize(2, Lang.en(null) ? 9.0f : 13.0f);
+        textView.setTextColor(-1);
+        textView.setGravity(17);
+        textView.setIncludeFontPadding(false);
+        GradientDrawable gradientDrawable = new GradientDrawable();
+        gradientDrawable.setShape(1);
+        gradientDrawable.setColor(-856318453);
+        gradientDrawable.setStroke(dp(1.0f), -1);
+        textView.setBackground(gradientDrawable);
+        textView.setTag(Integer.valueOf(i));
+        final WindowManager.LayoutParams layoutParamsBaseLp = baseLp(i4, i4);
+        int i5 = i4 / 2;
+        layoutParamsBaseLp.x = (i2 - i5) - this.offX;
+        layoutParamsBaseLp.y = (i3 - i5) - this.offY;
+        final float[] fArr = new float[2];
+        final int[] iArr = new int[2];
+        textView.setOnTouchListener(new View.OnTouchListener() { // from class: com.fx.relay.FloatWin.27
+            @Override // android.view.View.OnTouchListener
+            public boolean onTouch(View view, MotionEvent motionEvent) {
+                int actionMasked = motionEvent.getActionMasked();
+                if (actionMasked == 0) {
+                    fArr[0] = motionEvent.getRawX();
+                    fArr[1] = motionEvent.getRawY();
+                    iArr[0] = layoutParamsBaseLp.x;
+                    iArr[1] = layoutParamsBaseLp.y;
+                    view.setAlpha(0.7f);
+                    return true;
                 }
-                float f = i2 / 2.0f;
-                labelMarker(textView, i, layoutParams.x + this.offX + f, layoutParams.y + this.offY + f);
+                if (actionMasked != 1) {
+                    if (actionMasked == 2) {
+                        int[] iArrRealSize = Env.realSize(FloatWin.this.svc);
+                        layoutParamsBaseLp.x = Math.max(-FloatWin.this.offX, Math.min((iArrRealSize[0] - i4) - FloatWin.this.offX, (int) ((iArr[0] + motionEvent.getRawX()) - fArr[0])));
+                        layoutParamsBaseLp.y = Math.max(-FloatWin.this.offY, Math.min((iArrRealSize[1] - i4) - FloatWin.this.offY, (int) ((iArr[1] + motionEvent.getRawY()) - fArr[1])));
+                        try {
+                            FloatWin.this.wm.updateViewLayout(view, layoutParamsBaseLp);
+                        } catch (Throwable unused) {
+                        }
+                        if (FloatWin.this.lineView != null) {
+                            FloatWin.this.lineView.invalidate();
+                        }
+                        return true;
+                    }
+                    if (actionMasked != 3) {
+                        return true;
+                    }
+                }
+                view.setAlpha(1.0f);
+                int[][] iArrSwipeData = WinStore.swipeData(FloatWin.this.svc, FloatWin.this.id);
+                int i6 = i;
+                if (i6 < iArrSwipeData.length) {
+                    iArrSwipeData[i6][1] = layoutParamsBaseLp.x + FloatWin.this.offX + (i4 / 2);
+                    iArrSwipeData[i][2] = layoutParamsBaseLp.y + FloatWin.this.offY + (i4 / 2);
+                    WinStore.setSwipeData(FloatWin.this.svc, FloatWin.this.id, iArrSwipeData);
+                }
+                if (FloatWin.this.lineView != null) {
+                    FloatWin.this.lineView.invalidate();
+                }
                 return true;
-            default:
-                return true;
+            }
+        });
+        try {
+            this.wm.addView(textView, layoutParamsBaseLp);
+            this.endDots.add(textView);
+            this.endLps.add(layoutParamsBaseLp);
+        } catch (Throwable unused) {
         }
     }
 
+    public boolean lambda$rebuildDots$18(int i, float[] fArr, int[] iArr, int i2, TextView textView, View view, MotionEvent motionEvent) {
+        WindowManager.LayoutParams layoutParams = this.dotLps.get(i);
+        int actionMasked = motionEvent.getActionMasked();
+        if (actionMasked == 0) {
+            fArr[0] = motionEvent.getRawX();
+            fArr[1] = motionEvent.getRawY();
+            iArr[0] = layoutParams.x;
+            iArr[1] = layoutParams.y;
+            view.setAlpha(0.7f);
+            return true;
+        }
+        if (actionMasked != 1) {
+            if (actionMasked == 2) {
+                int[] iArrRealSize = Env.realSize(this.svc);
+                layoutParams.x = (int) (iArr[0] + (motionEvent.getRawX() - fArr[0]));
+                layoutParams.y = (int) (iArr[1] + (motionEvent.getRawY() - fArr[1]));
+                int i3 = this.offX;
+                layoutParams.x = Math.max(-i3, Math.min((iArrRealSize[0] - i2) - i3, layoutParams.x));
+                int i4 = this.offY;
+                layoutParams.y = Math.max(-i4, Math.min((iArrRealSize[1] - i2) - i4, layoutParams.y));
+                try {
+                    this.wm.updateViewLayout(view, layoutParams);
+                } catch (Throwable unused) {
+                }
+                float f = i2 / 2.0f;
+                labelMarker(textView, i, layoutParams.x + this.offX + f, layoutParams.y + this.offY + f);
+                View view2 = this.lineView;
+                if (view2 != null) {
+                    view2.invalidate();
+                }
+                return true;
+            }
+            if (actionMasked != 3) {
+                return true;
+            }
+        }
+        view.setAlpha(1.0f);
+        syncPoints(i2);
+        refresh();
+        return true;
+    }
+
     public boolean lambda$rebuildDots$19(int i, WindowManager.LayoutParams layoutParams, View view, MotionEvent motionEvent) {
-        switch (motionEvent.getActionMasked()) {
-            case WinCfg.ACT_SIMUL /* 0 */:
-                view.setAlpha(0.5f);
-                break;
-            case 1:
-                view.setAlpha(1.0f);
-                showPointForm(i, layoutParams);
-                break;
-            case VisibleForTesting.PACKAGE_PRIVATE /* 3 */:
-                view.setAlpha(1.0f);
-                break;
+        int actionMasked = motionEvent.getActionMasked();
+        if (actionMasked == 0) {
+            view.setAlpha(0.5f);
+        } else if (actionMasked == 1) {
+            view.setAlpha(1.0f);
+            showPointForm(i, layoutParams);
+        } else if (actionMasked == 3) {
+            view.setAlpha(1.0f);
         }
         return true;
     }
 
     private void showPointForm(final int i, WindowManager.LayoutParams layoutParams) {
-        int i2;
-        boolean z;
-        boolean z2;
         closePointForm();
         int[] iArrPointParams = WinStore.pointParams(this.svc, this.id, i);
         LinearLayout linearLayout = new LinearLayout(this.svc);
@@ -1274,7 +1509,7 @@ public final class FloatWin {
         linearLayout2.addView(textViewTv);
         TextView textViewChipGray = chipGray(Lang.t("收起", "Close"), 10.0f);
         textViewChipGray.setLayoutParams(new LinearLayout.LayoutParams(dp(46.0f), dp(26.0f)));
-        textViewChipGray.setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.FloatWin.27
+        textViewChipGray.setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.FloatWin.28
             @Override // android.view.View.OnClickListener
             public final void onClick(View view) {
                 FloatWin.this.lambda$showPointForm$20(view);
@@ -1289,34 +1524,23 @@ public final class FloatWin {
         TextView textViewTv2 = tv(Lang.t("次数", "Count"), 10.0f, -10853262, false);
         textViewTv2.setLayoutParams(new LinearLayout.LayoutParams(dp(40.0f), dp(28.0f)));
         linearLayout3.addView(textViewTv2);
-        if (iArrPointParams[0] <= 0) {
+        int i2 = iArrPointParams[0];
+        if (i2 <= 0) {
             i2 = 1;
-        } else {
-            i2 = iArrPointParams[0];
         }
-        final EditText editTextNumField = numField(String.valueOf(i2), 52, 7, new IntSink() { // from class: com.fx.relay.FloatWin.28
+        final EditText editTextNumField = numField(String.valueOf(i2), 52, 7, new IntSink() { // from class: com.fx.relay.FloatWin.29
             @Override // com.fx.relay.FloatWin.IntSink
             public final void on(int i3) {
                 FloatWin.this.lambda$showPointForm$21(i, i3);
             }
         });
-        if (iArrPointParams[0] > 0) {
-            z = true;
-        } else {
-            z = false;
-        }
-        editTextNumField.setEnabled(z);
+        editTextNumField.setEnabled(iArrPointParams[0] > 0);
         linearLayout3.addView(editTextNumField);
-        if (iArrPointParams[0] <= 0) {
-            z2 = true;
-        } else {
-            z2 = false;
-        }
-        CheckBox checkBoxSmallCheck = smallCheck(Lang.t("无限", "∞"), z2);
-        checkBoxSmallCheck.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() { // from class: com.fx.relay.FloatWin.29
+        CheckBox checkBoxSmallCheck = smallCheck(Lang.t("无限", "∞"), iArrPointParams[0] <= 0);
+        checkBoxSmallCheck.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() { // from class: com.fx.relay.FloatWin.30
             @Override // android.widget.CompoundButton.OnCheckedChangeListener
-            public final void onCheckedChanged(CompoundButton compoundButton, boolean z3) {
-                FloatWin.this.lambda$showPointForm$22(i, editTextNumField, compoundButton, z3);
+            public final void onCheckedChanged(CompoundButton compoundButton, boolean z) {
+                FloatWin.this.lambda$showPointForm$22(i, editTextNumField, compoundButton, z);
             }
         });
         linearLayout3.addView(checkBoxSmallCheck);
@@ -1328,20 +1552,24 @@ public final class FloatWin {
         TextView textViewTv3 = tv(Lang.t("按住", "Hold"), 10.0f, -10853262, false);
         textViewTv3.setLayoutParams(new LinearLayout.LayoutParams(dp(40.0f), dp(28.0f)));
         linearLayout4.addView(textViewTv3);
-        final EditText editTextNumField2 = numField(String.valueOf(iArrPointParams[1] < 0 ? 100 : iArrPointParams[1]), 52, 4, new IntSink() { // from class: com.fx.relay.FloatWin.30
+        int i3 = iArrPointParams[1];
+        if (i3 < 0) {
+            i3 = 100;
+        }
+        final EditText editTextNumField2 = numField(String.valueOf(i3), 52, 4, new IntSink() { // from class: com.fx.relay.FloatWin.31
             @Override // com.fx.relay.FloatWin.IntSink
-            public final void on(int i3) {
-                FloatWin.this.lambda$showPointForm$23(i, i3);
+            public final void on(int i4) {
+                FloatWin.this.lambda$showPointForm$23(i, i4);
             }
         });
         editTextNumField2.setEnabled(iArrPointParams[1] >= 0);
         linearLayout4.addView(editTextNumField2);
         linearLayout4.addView(tv("ms", 9.0f, -7695456, false));
         CheckBox checkBoxSmallCheck2 = smallCheck(Lang.t("跟随手指", "Follow finger"), iArrPointParams[1] < 0);
-        checkBoxSmallCheck2.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() { // from class: com.fx.relay.FloatWin.31
+        checkBoxSmallCheck2.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() { // from class: com.fx.relay.FloatWin.32
             @Override // android.widget.CompoundButton.OnCheckedChangeListener
-            public final void onCheckedChanged(CompoundButton compoundButton, boolean z3) {
-                FloatWin.this.lambda$showPointForm$24(i, editTextNumField2, compoundButton, z3);
+            public final void onCheckedChanged(CompoundButton compoundButton, boolean z) {
+                FloatWin.this.lambda$showPointForm$24(i, editTextNumField2, compoundButton, z);
             }
         });
         linearLayout4.addView(checkBoxSmallCheck2);
@@ -1353,26 +1581,66 @@ public final class FloatWin {
         TextView textViewTv4 = tv(Lang.t("间隔", "Interval"), 10.0f, -10853262, false);
         textViewTv4.setLayoutParams(new LinearLayout.LayoutParams(dp(40.0f), dp(28.0f)));
         linearLayout5.addView(textViewTv4);
-        linearLayout5.addView(numField(String.valueOf(iArrPointParams[2]), 52, 5, new IntSink() { // from class: com.fx.relay.FloatWin.32
+        linearLayout5.addView(numField(String.valueOf(iArrPointParams[2]), 52, 5, new IntSink() { // from class: com.fx.relay.FloatWin.33
             @Override // com.fx.relay.FloatWin.IntSink
-            public final void on(int i3) {
-                FloatWin.this.lambda$showPointForm$25(i, i3);
+            public final void on(int i4) {
+                FloatWin.this.lambda$showPointForm$25(i, i4);
             }
         }));
         linearLayout5.addView(tv("ms", 9.0f, -7695456, false));
+        TextView textViewChip = chip(Lang.t("删除", "Delete"), false, 10.0f);
+        textViewChip.setBackground(round(-65536, 8.0f));
+        textViewChip.setTextColor(-1);
+        LinearLayout.LayoutParams layoutParams2 = new LinearLayout.LayoutParams(dp(52.0f), dp(28.0f));
+        layoutParams2.setMarginStart(dp(8.0f));
+        textViewChip.setLayoutParams(layoutParams2);
+        textViewChip.setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.FloatWin.34
+            @Override // android.view.View.OnClickListener
+            public void onClick(View view) {
+                if (WinStore.delPointAt(FloatWin.this.svc, FloatWin.this.id, i)) {
+                    FloatWin.this.closePointForm();
+                    FloatWin.this.rebuildDots();
+                    FloatWin.this.commit();
+                }
+            }
+        });
+        linearLayout5.addView(textViewChip);
         linearLayout.addView(linearLayout5);
+        int[][] iArrSwipeData = WinStore.swipeData(this.svc, this.id);
+        if (i < iArrSwipeData.length && iArrSwipeData[i][0] == 1) {
+            LinearLayout linearLayout6 = new LinearLayout(this.svc);
+            linearLayout6.setOrientation(0);
+            linearLayout6.setGravity(16);
+            linearLayout6.setPadding(0, dp(4.0f), 0, 0);
+            TextView textViewTv5 = tv(Lang.t("滑动时长", "Swipe ms"), 10.0f, -10853262, false);
+            textViewTv5.setLayoutParams(new LinearLayout.LayoutParams(dp(52.0f), dp(28.0f)));
+            linearLayout6.addView(textViewTv5);
+            linearLayout6.addView(numField(String.valueOf(iArrSwipeData[i][3]), 52, 4, new IntSink() { // from class: com.fx.relay.FloatWin.35
+                @Override // com.fx.relay.FloatWin.IntSink
+                public final void on(int i4) {
+                    int[][] iArrSwipeData2 = WinStore.swipeData(FloatWin.this.svc, FloatWin.this.id);
+                    int i5 = i;
+                    if (i5 < iArrSwipeData2.length) {
+                        iArrSwipeData2[i5][3] = Math.max(50, Math.min(5000, i4));
+                        WinStore.setSwipeData(FloatWin.this.svc, FloatWin.this.id, iArrSwipeData2);
+                    }
+                }
+            }));
+            linearLayout6.addView(tv("ms", 9.0f, -7695456, false));
+            linearLayout.addView(linearLayout6);
+        }
         WindowManager.LayoutParams layoutParamsBaseLp = baseLp(dp(208.0f), -2);
         layoutParamsBaseLp.flags &= -9;
         layoutParamsBaseLp.softInputMode = 32;
         int[] iArrRealSize = Env.realSize(this.svc);
         layoutParamsBaseLp.x = Math.max(0, Math.min(iArrRealSize[0] - dp(208.0f), layoutParams.x - (dp(208.0f) / 3)));
-        layoutParamsBaseLp.y = Math.max(0, Math.min(iArrRealSize[1] - dp(200.0f), layoutParams.y + dp(62.0f) + dp(6.0f)));
+        layoutParamsBaseLp.y = Math.max(0, Math.min(iArrRealSize[1] - dp(200.0f), layoutParams.y + dp(31.0f) + dp(6.0f)));
         try {
             this.wm.addView(linearLayout, layoutParamsBaseLp);
             this.ptForm = linearLayout;
             this.ptFormIdx = i;
         } catch (Throwable th) {
-            Toast.makeText(this.svc, Lang.t("打开触点设置失败: ", "Can't open point settings: ") + th.getMessage(), 0).show();
+            SysToast.show(this.svc, Lang.t("打开触点设置失败: ", "Can't open point settings: ") + th.getMessage(), 0);
         }
     }
 
@@ -1409,23 +1677,26 @@ public final class FloatWin {
         WinStore.setPointParams(this.svc, this.id, i, iArrPointParams[0], iArrPointParams[1], i2);
     }
 
-    private void closePointForm() {
-        if (this.ptForm == null) {
+    /* JADX INFO: Access modifiers changed from: private */
+    public void closePointForm() {
+        View view = this.ptForm;
+        if (view == null) {
             return;
         }
         try {
-            this.wm.removeView(this.ptForm);
-        } catch (Throwable th) {
+            this.wm.removeView(view);
+        } catch (Throwable unused) {
         }
         this.ptForm = null;
         this.ptFormIdx = -1;
     }
 
     private void repositionDots() {
+        int iIntValue;
         int i;
         int i2;
         float[] fArrPoints = WinStore.points(this.svc, this.id);
-        int iDp = dp(62.0f);
+        int iDp = dp(31.0f);
         for (int i3 = 0; i3 < this.dots.size() && (i2 = (i = i3 * 2) + 1) < fArrPoints.length; i3++) {
             WindowManager.LayoutParams layoutParams = this.dotLps.get(i3);
             int i4 = iDp / 2;
@@ -1433,12 +1704,30 @@ public final class FloatWin {
             layoutParams.y = (((int) fArrPoints[i2]) - i4) - this.offY;
             try {
                 this.wm.updateViewLayout(this.dots.get(i3), layoutParams);
-            } catch (Throwable th) {
+            } catch (Throwable unused) {
             }
             TextView textView = (TextView) this.dots.get(i3).findViewById(R.id.dotLabel);
             if (textView != null) {
                 labelMarker(textView, i3, fArrPoints[i], fArrPoints[i2]);
             }
+        }
+        int[][] iArrSwipeData = WinStore.swipeData(this.svc, this.id);
+        for (int i5 = 0; i5 < this.endDots.size(); i5++) {
+            Object tag = this.endDots.get(i5).getTag();
+            if ((tag instanceof Integer) && (iIntValue = ((Integer) tag).intValue()) < iArrSwipeData.length) {
+                WindowManager.LayoutParams layoutParams2 = this.endLps.get(i5);
+                int i6 = iDp / 2;
+                layoutParams2.x = (iArrSwipeData[iIntValue][1] - i6) - this.offX;
+                layoutParams2.y = (iArrSwipeData[iIntValue][2] - i6) - this.offY;
+                try {
+                    this.wm.updateViewLayout(this.endDots.get(i5), layoutParams2);
+                } catch (Throwable unused2) {
+                }
+            }
+        }
+        View view = this.lineView;
+        if (view != null) {
+            view.invalidate();
         }
     }
 
@@ -1447,6 +1736,14 @@ public final class FloatWin {
         while (it.hasNext()) {
             it.next().setVisibility(8);
         }
+        Iterator<View> it2 = this.endDots.iterator();
+        while (it2.hasNext()) {
+            it2.next().setVisibility(8);
+        }
+        View view = this.lineView;
+        if (view != null) {
+            view.setVisibility(8);
+        }
     }
 
     private void applyDotVisibility() {
@@ -1454,6 +1751,17 @@ public final class FloatWin {
         Iterator<View> it = this.dots.iterator();
         while (it.hasNext()) {
             it.next().setVisibility(i);
+        }
+        Iterator<View> it2 = this.endDots.iterator();
+        while (it2.hasNext()) {
+            it2.next().setVisibility(i);
+        }
+        View view = this.lineView;
+        if (view != null) {
+            view.setVisibility(i);
+            if (i == 0) {
+                this.lineView.invalidate();
+            }
         }
     }
 
@@ -1474,12 +1782,14 @@ public final class FloatWin {
     }
 
     public int[] screenRect() {
-        if (this.root == null || this.root.getWidth() <= 0 || this.root.getHeight() <= 0) {
+        View view = this.root;
+        if (view == null || view.getWidth() <= 0 || this.root.getHeight() <= 0) {
             return null;
         }
         int[] iArr = new int[2];
         this.root.getLocationOnScreen(iArr);
-        return new int[]{iArr[0], iArr[1], iArr[0] + this.root.getWidth(), iArr[1] + this.root.getHeight()};
+        int i = iArr[0];
+        return new int[]{i, iArr[1], this.root.getWidth() + i, iArr[1] + this.root.getHeight()};
     }
 
     public boolean isExpanded() {
@@ -1492,18 +1802,19 @@ public final class FloatWin {
         }
         this.cfg = WinStore.get(this.svc, this.id);
         int iRotation = Env.rotation(this.svc);
-        if (iRotation != this.lastRot) {
-            boolean z = this.lastRot < 0;
+        int i = this.lastRot;
+        if (iRotation != i) {
+            boolean z = i < 0;
             this.lastRot = iRotation;
             if (!z) {
                 rebuildDots();
                 layoutSelf();
             }
         }
-        int i = this.offX;
-        int i2 = this.offY;
+        int i2 = this.offX;
+        int i3 = this.offY;
         measureOffset();
-        if (i != this.offX || i2 != this.offY) {
+        if (i2 != this.offX || i3 != this.offY) {
             layoutSelf();
             repositionDots();
         }
@@ -1515,9 +1826,10 @@ public final class FloatWin {
         }
         syncRecFab();
         this.name.setTextColor(this.expanded ? -15723496 : nameColor());
-        if (!this.expanded && this.root.getAlpha() != this.cfg.opacity / 100.0f) {
-            this.root.setAlpha(this.cfg.opacity / 100.0f);
+        if (this.expanded || this.root.getAlpha() == this.cfg.opacity / 100.0f) {
+            return;
         }
+        this.root.setAlpha(this.cfg.opacity / 100.0f);
     }
 
     private int nameColor() {
@@ -1529,14 +1841,15 @@ public final class FloatWin {
         return zIsRunning ? -12723068 : -1;
     }
 
-    /* JADX INFO: Access modifiers changed from: private */
     public void setRecSwitch(boolean z) {
         this.recSwitchOn = z;
         if (z) {
             showRecFab();
         } else {
-            if (this.svc.recWin() == this.id) {
-                this.svc.stopWin(this.id);
+            int iRecWin = this.svc.recWin();
+            int i = this.id;
+            if (iRecWin == i) {
+                this.svc.stopWin(i);
             }
             hideRecFab();
         }
@@ -1563,53 +1876,57 @@ public final class FloatWin {
         int iDp = dp(56.0f);
         this.recFabLp = baseLp(iDp, iDp);
         int[] iArrRealSize = Env.realSize(this.svc);
-        this.recFabLp.x = Math.max(0, Math.min(iArrRealSize[0] - iDp, (this.lp != null ? this.lp.x : dp(8.0f)) + boxW() + dp(12.0f)));
-        this.recFabLp.y = Math.max(0, Math.min(iArrRealSize[1] - iDp, this.lp != null ? this.lp.y : dp(80.0f)));
+        WindowManager.LayoutParams layoutParams = this.recFabLp;
+        int i = iArrRealSize[0] - iDp;
+        WindowManager.LayoutParams layoutParams2 = this.lp;
+        layoutParams.x = Math.max(0, Math.min(i, (layoutParams2 != null ? layoutParams2.x : dp(8.0f)) + boxW() + dp(12.0f)));
+        WindowManager.LayoutParams layoutParams3 = this.recFabLp;
+        int i2 = iArrRealSize[1] - iDp;
+        WindowManager.LayoutParams layoutParams4 = this.lp;
+        layoutParams3.y = Math.max(0, Math.min(i2, layoutParams4 != null ? layoutParams4.y : dp(80.0f)));
         final float[] fArr = new float[2];
         final int[] iArr = new int[2];
         final boolean[] zArr = {false};
-        textView.setOnTouchListener(new View.OnTouchListener() { // from class: com.fx.relay.FloatWin.33
-            /* JADX WARN: Can't fix incorrect switch cases order, some code will duplicate */
+        textView.setOnTouchListener(new View.OnTouchListener() { // from class: com.fx.relay.FloatWin.36
             @Override // android.view.View.OnTouchListener
             public boolean onTouch(View view, MotionEvent motionEvent) {
-                switch (motionEvent.getActionMasked()) {
-                    case WinCfg.ACT_SIMUL /* 0 */:
-                        fArr[0] = motionEvent.getRawX();
-                        fArr[1] = motionEvent.getRawY();
-                        iArr[0] = FloatWin.this.recFabLp.x;
-                        iArr[1] = FloatWin.this.recFabLp.y;
-                        zArr[0] = false;
-                        return true;
-                    case 1:
-                        if (zArr[0]) {
-                            FloatWin.this.svc.pushExcl();
-                        } else {
-                            FloatWin.this.svc.toggleWin(FloatWin.this.id);
-                            FloatWin.this.syncRecFab();
-                            FloatWin.this.svc.pushExcl();
-                        }
-                        return true;
-                    case 2:
-                        if (Math.abs(motionEvent.getRawX() - fArr[0]) > FloatWin.this.dp(6.0f) || Math.abs(motionEvent.getRawY() - fArr[1]) > FloatWin.this.dp(6.0f)) {
-                            zArr[0] = true;
-                        }
-                        if (zArr[0]) {
-                            FloatWin.this.recFabLp.x = (int) (iArr[0] + (motionEvent.getRawX() - fArr[0]));
-                            FloatWin.this.recFabLp.y = (int) (iArr[1] + (motionEvent.getRawY() - fArr[1]));
-                            try {
-                                FloatWin.this.wm.updateViewLayout(FloatWin.this.recFab, FloatWin.this.recFabLp);
-                            } catch (Throwable th) {
-                            }
-                        }
-                        return true;
-                    case VisibleForTesting.PACKAGE_PRIVATE /* 3 */:
-                        if (zArr[0]) {
-                            FloatWin.this.svc.pushExcl();
-                        }
-                        return true;
-                    default:
-                        return true;
+                int actionMasked = motionEvent.getActionMasked();
+                if (actionMasked == 0) {
+                    fArr[0] = motionEvent.getRawX();
+                    fArr[1] = motionEvent.getRawY();
+                    iArr[0] = FloatWin.this.recFabLp.x;
+                    iArr[1] = FloatWin.this.recFabLp.y;
+                    zArr[0] = false;
+                    return true;
                 }
+                if (actionMasked == 1) {
+                    if (zArr[0]) {
+                        FloatWin.this.svc.pushExcl();
+                    } else {
+                        FloatWin.this.svc.toggleWin(FloatWin.this.id);
+                        FloatWin.this.syncRecFab();
+                        FloatWin.this.svc.pushExcl();
+                    }
+                    return true;
+                }
+                if (actionMasked == 2) {
+                    if (Math.abs(motionEvent.getRawX() - fArr[0]) > FloatWin.this.dp(6.0f) || Math.abs(motionEvent.getRawY() - fArr[1]) > FloatWin.this.dp(6.0f)) {
+                        zArr[0] = true;
+                    }
+                    if (zArr[0]) {
+                        FloatWin.this.recFabLp.x = (int) (iArr[0] + (motionEvent.getRawX() - fArr[0]));
+                        FloatWin.this.recFabLp.y = (int) (iArr[1] + (motionEvent.getRawY() - fArr[1]));
+                        try {
+                            FloatWin.this.wm.updateViewLayout(FloatWin.this.recFab, FloatWin.this.recFabLp);
+                        } catch (Throwable unused) {
+                        }
+                    }
+                    return true;
+                }
+                if (actionMasked == 3 && zArr[0]) {
+                    FloatWin.this.svc.pushExcl();
+                }
+                return true;
             }
         });
         this.recFab = textView;
@@ -1619,24 +1936,26 @@ public final class FloatWin {
             this.svc.pushExcl();
         } catch (Throwable th) {
             this.recFab = null;
-            Toast.makeText(this.svc, Lang.t("录制按钮显示失败: ", "Can't show record button: ") + th.getMessage(), 0).show();
+            SysToast.show(this.svc, Lang.t("录制按钮显示失败: ", "Can't show record button: ") + th.getMessage(), 0);
         }
     }
 
     private void hideRecFab() {
         this.recHandler.removeCallbacks(this.recBlink);
-        if (this.recFab != null) {
+        TextView textView = this.recFab;
+        if (textView != null) {
             try {
-                this.wm.removeView(this.recFab);
-            } catch (Throwable th) {
+                this.wm.removeView(textView);
+            } catch (Throwable unused) {
             }
             this.recFab = null;
             this.recFabLp = null;
         }
     }
 
-    /* JADX INFO: Access modifiers changed from: private */
     public void syncRecFab() {
+        String str;
+        String str2;
         if (!this.recSwitchOn) {
             if (this.recFab != null) {
                 hideRecFab();
@@ -1657,7 +1976,15 @@ public final class FloatWin {
         gradientDrawable.setColor(z ? -65536 : -872415232);
         gradientDrawable.setStroke(dp(2.0f), -1);
         this.recFab.setBackground(gradientDrawable);
-        this.recFab.setText(z ? Lang.t("■\n停止", "■\nSTOP") : Lang.t("●\n录制", "●\nREC"));
+        TextView textView = this.recFab;
+        if (z) {
+            str = "■\n停止";
+            str2 = "■\nSTOP";
+        } else {
+            str = "●\n录制";
+            str2 = "●\nREC";
+        }
+        textView.setText(Lang.t(str, str2));
         this.recHandler.removeCallbacks(this.recBlink);
         if (!z) {
             this.recFab.setAlpha(1.0f);
@@ -1669,40 +1996,42 @@ public final class FloatWin {
     }
 
     public int[] recFabRect() {
-        if (this.recFab == null || this.recFab.getWidth() <= 0) {
+        TextView textView = this.recFab;
+        if (textView == null || textView.getWidth() <= 0) {
             return null;
         }
-        int[] loc = new int[2];
-        this.recFab.getLocationOnScreen(loc);
+        int[] iArr = new int[2];
+        this.recFab.getLocationOnScreen(iArr);
         float[] fArrCurrentAffine = RelayService.currentAffine(this.svc);
         if (fArrCurrentAffine == null) {
             return null;
         }
         int width = this.recFab.getWidth();
         int height = this.recFab.getHeight();
-        float fApplyX = Affine.applyX(fArrCurrentAffine, loc[0], loc[1]);
-        float fApplyY = Affine.applyY(fArrCurrentAffine, loc[0], loc[1]);
-        float fApplyX2 = Affine.applyX(fArrCurrentAffine, loc[0] + width, loc[1] + height);
-        float fApplyY2 = Affine.applyY(fArrCurrentAffine, loc[0] + width, loc[1] + height);
+        float fApplyX = Affine.applyX(fArrCurrentAffine, iArr[0], iArr[1]);
+        float fApplyY = Affine.applyY(fArrCurrentAffine, iArr[0], iArr[1]);
+        float fApplyX2 = Affine.applyX(fArrCurrentAffine, iArr[0] + width, iArr[1] + height);
+        float fApplyY2 = Affine.applyY(fArrCurrentAffine, iArr[0] + width, iArr[1] + height);
         return new int[]{Math.round(Math.min(fApplyX, fApplyX2)), Math.round(Math.min(fApplyY, fApplyY2)), Math.round(Math.max(fApplyX, fApplyX2)), Math.round(Math.max(fApplyY, fApplyY2))};
     }
 
     public int[] exclRect() {
-        if (this.root == null || this.root.getWidth() <= 0 || this.root.getHeight() <= 0) {
+        View view = this.root;
+        if (view == null || view.getWidth() <= 0 || this.root.getHeight() <= 0) {
             return null;
         }
-        int[] loc = new int[2];
-        this.root.getLocationOnScreen(loc);
+        int[] iArr = new int[2];
+        this.root.getLocationOnScreen(iArr);
         float[] fArrCurrentAffine = RelayService.currentAffine(this.svc);
         if (fArrCurrentAffine == null) {
             return null;
         }
         int width = this.root.getWidth();
         int height = this.root.getHeight();
-        float fApplyX = Affine.applyX(fArrCurrentAffine, loc[0], loc[1]);
-        float fApplyY = Affine.applyY(fArrCurrentAffine, loc[0], loc[1]);
-        float fApplyX2 = Affine.applyX(fArrCurrentAffine, loc[0] + width, loc[1] + height);
-        float fApplyY2 = Affine.applyY(fArrCurrentAffine, loc[0] + width, loc[1] + height);
+        float fApplyX = Affine.applyX(fArrCurrentAffine, iArr[0], iArr[1]);
+        float fApplyY = Affine.applyY(fArrCurrentAffine, iArr[0], iArr[1]);
+        float fApplyX2 = Affine.applyX(fArrCurrentAffine, iArr[0] + width, iArr[1] + height);
+        float fApplyY2 = Affine.applyY(fArrCurrentAffine, iArr[0] + width, iArr[1] + height);
         return new int[]{Math.round(Math.min(fApplyX, fApplyX2)), Math.round(Math.min(fApplyY, fApplyY2)), Math.round(Math.max(fApplyX, fApplyX2)), Math.round(Math.max(fApplyY, fApplyY2))};
     }
 }

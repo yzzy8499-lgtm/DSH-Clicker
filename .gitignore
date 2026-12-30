@@ -1,6 +1,21 @@
+# Signing keys and passwords — never commit
 *.keystore
 *.jks
+*.p12
+*.pem
+password.txt
+*password*.txt
+local.properties
+
+# Build outputs
 build/
 *.apk
+*.aab
 *.idsig
-local.properties
+*.class
+*.dex
+
+# Local tooling / sync metadata
+*.muse-github-snapshot-sync.json
+*.muse-github-snapshot-sync.json.tmp-*
+.DS_Store

@@ -7,118 +7,106 @@ import android.widget.TextView;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * 中英切换（v1.4）：默认中文，选择存 SharedPreferences "fxui"/"lang_en"，重启保留。
- * 代码文案用 t("中文", "English")；布局 XML 里的固定文案在 setContentView 后
- * 用 apply(root) 按下表替换（仅英文模式）。配置 JSON 字段名、Documents 文件夹名
- * 不走这里，保持兼容。
- */
+/* Recovered from the v1.7 APK and cleaned for rebuilding. */
 public final class Lang {
+    private static final Map<String, String> MAP;
     private static volatile Boolean enCache;
 
     private Lang() {
     }
 
-    /** 读取并缓存当前语言；每个 Activity/Service 入口先调一次。 */
-    public static boolean en(Context c) {
-        if (c != null) {
-            boolean v = c.getSharedPreferences("fxui", 0).getBoolean("lang_en", false);
-            enCache = Boolean.valueOf(v);
-            return v;
+    public static boolean en(Context context) {
+        if (context == null) {
+            return enCache != null && enCache.booleanValue();
         }
-        return enCache != null && enCache.booleanValue();
+        boolean z = context.getSharedPreferences("fxui", 0).getBoolean("lang_en", false);
+        enCache = Boolean.valueOf(z);
+        return z;
     }
 
-    public static void setEn(Context c, boolean v) {
-        c.getSharedPreferences("fxui", 0).edit().putBoolean("lang_en", v).apply();
-        enCache = Boolean.valueOf(v);
+    public static void setEn(Context context, boolean z) {
+        context.getSharedPreferences("fxui", 0).edit().putBoolean("lang_en", z).apply();
+        enCache = Boolean.valueOf(z);
     }
 
-    public static String t(String zh, String en) {
-        return en(null) ? en : zh;
+    public static String t(String str, String str2) {
+        return en(null) ? str2 : str;
     }
-
-    /** 布局固定文案（activity_main / activity_float_manager / activity_win_cfg2 /
-     *  overlay_win / strings.xml 引用）中文 -> 英文。 */
-    private static final Map<String, String> MAP = new HashMap<String, String>();
 
     static {
-        // 主界面
-        MAP.put("DSH连点器II", "DSH Clicker");
-        MAP.put("悬浮窗管理", "Floating Windows");
-        MAP.put("允许后台高耗电", "Allow background battery use");
-        MAP.put("配置分享", "Share Configs");
-        MAP.put("更多", "More");
-        MAP.put("卡住停不下来？连按 3 次音量键，立刻停止并恢复触摸",
-                "Stuck and can't stop? Press a volume key 3 times to stop and restore touch");
-        MAP.put("自检输出", "Self-check output");
-        MAP.put("授权 Shizuku", "Grant Shizuku");
-        MAP.put("环境自检", "Self-check");
-        MAP.put("开源地址 GitHub · DSH-Clicker，点我去仓库",
-                "Open source on GitHub · DSH-Clicker, tap to visit");
-        // 悬浮窗管理
-        MAP.put("‹ 返回", "‹ Back");
-        MAP.put("添加", "Add");
-        MAP.put("删除", "Delete");
-        MAP.put("窗口1", "Window 1");
-        MAP.put("已隐藏", "Hidden");
-        MAP.put("显示", "Show");
-        MAP.put("隐藏", "Hide");
-        MAP.put("设置", "Settings");
-        MAP.put("拖动开关", "Draggable");
-        MAP.put("全部显示", "Show All");
-        MAP.put("全部隐藏", "Hide All");
-        // 窗口设置
-        MAP.put("窗口设置", "Window Settings");
-        MAP.put("名称", "Name");
-        MAP.put("给这个窗口起个名字", "Name this window");
-        MAP.put("大小", "Size");
-        MAP.put("宽", "W");
-        MAP.put("高", "H");
-        MAP.put("透明度", "Opacity");
-        MAP.put("圆润度", "Corner radius");
-        MAP.put("触发方式", "Trigger");
-        MAP.put("执行内容", "Action");
-        MAP.put("次数", "Count");
-        MAP.put("无限", "∞");
-        MAP.put("按住", "Hold");
-        MAP.put("跟随手指", "Follow finger");
-        MAP.put("间隔", "Interval");
-        MAP.put("触点", "Points");
-        MAP.put("1 个", "1");
-        MAP.put("回放倍速", "Replay speed");
-        MAP.put("倍（0.1 ~ 100）", "x (0.1 ~ 100)");
-        MAP.put("暂无录制", "No recording yet");
-        MAP.put("清除", "Clear");
-        MAP.put("完成", "Done");
+        HashMap map = new HashMap();
+        MAP = map;
+        map.put("DSH连点器II", "DSH Clicker");
+        map.put("悬浮窗管理", "Floating Windows");
+        map.put("允许后台高耗电", "Allow background battery use");
+        map.put("更多", "More");
+        map.put("卡住停不下来？连按 3 次音量键，立刻停止并恢复触摸", "Stuck and can't stop? Press a volume key 3 times to stop and restore touch");
+        map.put("自检输出", "Self-check output");
+        map.put("授权 Shizuku", "Grant Shizuku");
+        map.put("环境自检", "Self-check");
+        map.put("开源地址 GitHub · DSH-Clicker，点我去仓库", "Open source on GitHub · DSH-Clicker, tap to visit");
+        map.put("‹ 返回", "‹ Back");
+        map.put("添加", "Add");
+        map.put("删除", "Delete");
+        map.put("窗口1", "Window 1");
+        map.put("已隐藏", "Hidden");
+        map.put("显示", "Show");
+        map.put("隐藏", "Hide");
+        map.put("设置", "Settings");
+        map.put("拖动开关", "Draggable");
+        map.put("全部显示", "Show All");
+        map.put("全部隐藏", "Hide All");
+        map.put("导入配置", "Import Config");
+        map.put("窗口设置", "Window Settings");
+        map.put("名称", "Name");
+        map.put("给这个窗口起个名字", "Name this window");
+        map.put("大小", "Size");
+        map.put("宽", "W");
+        map.put("高", "H");
+        map.put("透明度", "Opacity");
+        map.put("圆润度", "Corner radius");
+        map.put("触发方式", "Trigger");
+        map.put("执行内容", "Action");
+        map.put("次数", "Count");
+        map.put("无限", "∞");
+        map.put("按住", "Hold");
+        map.put("跟随手指", "Follow finger");
+        map.put("间隔", "Interval");
+        map.put("触点", "Points");
+        map.put("--点击", "--Tap");
+        map.put("--滑动", "--Swipe");
+        map.put("有 bug 或建议？反馈入口", "Bug or suggestion? Feedback");
+        map.put("GitHub 反馈", "GitHub Issues");
+        map.put("邮件反馈", "Email feedback");
+        map.put("1 个", "1");
+        map.put("回放倍速", "Replay speed");
+        map.put("倍（0.1 ~ 100）", "x (0.1 ~ 100)");
+        map.put("暂无录制", "No recording yet");
+        map.put("清除", "Clear");
+        map.put("完成", "Done");
     }
 
-    /** 英文模式下把布局里的固定中文 text/hint 换成英文；中文模式不动。 */
-    public static void apply(View root) {
-        if (root == null || !en(null)) {
+    public static void apply(View view) {
+        String str;
+        String str2;
+        if (view == null || !en(null)) {
             return;
         }
-        if (root instanceof TextView) {
-            TextView tv = (TextView) root;
-            CharSequence text = tv.getText();
-            if (text != null) {
-                String en = MAP.get(text.toString());
-                if (en != null) {
-                    tv.setText(en);
-                }
+        if (view instanceof TextView) {
+            TextView textView = (TextView) view;
+            CharSequence text = textView.getText();
+            if (text != null && (str2 = MAP.get(text.toString())) != null) {
+                textView.setText(str2);
             }
-            CharSequence hint = tv.getHint();
-            if (hint != null) {
-                String en = MAP.get(hint.toString());
-                if (en != null) {
-                    tv.setHint(en);
-                }
+            CharSequence hint = textView.getHint();
+            if (hint != null && (str = MAP.get(hint.toString())) != null) {
+                textView.setHint(str);
             }
         }
-        if (root instanceof ViewGroup) {
-            ViewGroup g = (ViewGroup) root;
-            for (int i = 0; i < g.getChildCount(); i++) {
-                apply(g.getChildAt(i));
+        if (view instanceof ViewGroup) {
+            ViewGroup viewGroup = (ViewGroup) view;
+            for (int i = 0; i < viewGroup.getChildCount(); i++) {
+                apply(viewGroup.getChildAt(i));
             }
         }
     }

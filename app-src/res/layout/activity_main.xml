@@ -9,18 +9,26 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
         <LinearLayout
-            android:orientation="horizontal"
             android:gravity="center_vertical"
+            android:orientation="horizontal"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
             <TextView
                 android:textSize="24sp"
                 android:textStyle="bold"
                 android:textColor="#ff101418"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="DSH Clicker"/>
+            <TextView
+                android:textSize="12sp"
+                android:textColor="#ff5a6472"
+                android:id="@+id/txtVersion"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:text="v1.7"
                 android:layout_weight="1"
-                android:text="DSH Clicker"/>
+                android:layout_marginStart="8dp"/>
             <TextView
                 android:textSize="13sp"
                 android:textStyle="bold"
@@ -30,8 +38,8 @@
                 android:background="@drawable/bg_card"
                 android:layout_width="44dp"
                 android:layout_height="44dp"
-                android:layout_marginEnd="8dp"
-                android:text="EN"/>
+                android:text="EN"
+                android:layout_marginEnd="8dp"/>
             <TextView
                 android:textSize="20sp"
                 android:gravity="center"
@@ -93,8 +101,8 @@
                 android:background="@drawable/bg_card"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
-                android:layout_weight="1"
-                android:text="允许后台高耗电"/>
+                android:text="允许后台高耗电"
+                android:layout_weight="1"/>
         </LinearLayout>
         <LinearLayout
             android:orientation="horizontal"
@@ -103,26 +111,50 @@
             android:layout_marginTop="10dp">
             <TextView
                 android:textSize="14sp"
-                android:textStyle="bold"
-                android:textColor="#ff101418"
-                android:gravity="center"
-                android:id="@+id/btnConfigShare"
-                android:background="@drawable/bg_card"
-                android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_weight="1"
-                android:text="配置分享"/>
-            <TextView
-                android:textSize="14sp"
                 android:textColor="#ff101418"
                 android:gravity="center"
                 android:id="@+id/btnMore"
                 android:background="@drawable/bg_card"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
+                android:text="更多"
+                android:layout_weight="1"/>
+        </LinearLayout>
+        <TextView
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:textColor="#ff101418"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="有 bug 或建议？反馈入口"/>
+        <LinearLayout
+            android:orientation="horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp">
+            <TextView
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:textColor="#ff101418"
+                android:gravity="center"
+                android:id="@+id/btnFbGithub"
+                android:background="@drawable/bg_primary"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:text="GitHub 反馈"
+                android:layout_weight="1"/>
+            <TextView
+                android:textSize="14sp"
+                android:textColor="#ff101418"
+                android:gravity="center"
+                android:id="@+id/btnFbMail"
+                android:background="@drawable/bg_card"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:text="邮件反馈"
                 android:layout_weight="1"
-                android:layout_marginStart="8dp"
-                android:text="更多"/>
+                android:layout_marginStart="8dp"/>
         </LinearLayout>
         <TextView
             android:textSize="12sp"
@@ -161,6 +193,16 @@
             android:layout_weight="1"/>
         <TextView
             android:textSize="12sp"
+            android:textColor="#ffb3261e"
+            android:gravity="center"
+            android:id="@+id/txtCompliance"
+            android:padding="8dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="⚠ 仅用于合法用途，遵守目标应用/游戏规则；这是辅助工具，不是外挂"/>
+        <TextView
+            android:textSize="12sp"
             android:textColor="#ff101418"
             android:gravity="center"
             android:id="@+id/btnGithub"
@@ -168,7 +210,7 @@
             android:padding="10dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="6dp"
             android:text="开源地址 GitHub · DSH-Clicker，点我去仓库"/>
     </LinearLayout>
 </ScrollView>

@@ -13,16 +13,16 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.util.Log;
-import android.widget.Toast;
-import com.fx.relay.Relay;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
-/* loaded from: classes.dex */
+/* Recovered from the v1.7 APK and cleaned for rebuilding. */
 public class RelayService extends Service implements Relay.Listener {
-    public static final String ACTION_STOP = "com.fx.relay.coexist2.STOP";
+    public static final String ACTION_STOP = "com.fx.relay.coexist3.STOP";
     private static final String CHANNEL = "relay2";
     private static final int NOTIF_ID = 1001;
     private static final String TAG = "fxrelay";
@@ -31,32 +31,43 @@ public class RelayService extends Service implements Relay.Listener {
     private final FloatWin[] wins = new FloatWin[30];
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Set<Integer> jobWins = new HashSet();
+    private final Map<Integer, boolean[]> swipeJobs = new HashMap();
+    private final Set<Integer> playWins = new HashSet();
     private int recWin = -1;
     private String lastExcl = "";
     private final Runnable tick = new Runnable() { // from class: com.fx.relay.RelayService.1
         @Override // java.lang.Runnable
         public void run() {
-            for (FloatWin floatWin : RelayService.this.wins) {
-                if (floatWin != null && floatWin.isShown()) {
-                    floatWin.refresh();
+            try {
+                for (FloatWin floatWin : RelayService.this.wins) {
+                    if (floatWin != null && floatWin.isShown()) {
+                        floatWin.refresh();
+                    }
                 }
+                RelayService.this.pushExcl();
+            } catch (Throwable unused) {
             }
-            RelayService.this.pushExcl();
             RelayService.this.main.postDelayed(this, 700L);
         }
     };
     private final BroadcastReceiver screenOff = new BroadcastReceiver() { // from class: com.fx.relay.RelayService.2
         @Override // android.content.BroadcastReceiver
         public void onReceive(Context context, Intent intent) {
-            if (intent != null && "android.intent.action.SCREEN_OFF".equals(intent.getAction())) {
-                int i = RelayService.this.recWin;
-                if (i >= 0) {
-                    RelayService.this.stopRec(i);
-                }
-                RelayService.this.stopAll();
+            if (intent == null || !"android.intent.action.SCREEN_OFF".equals(intent.getAction())) {
+                return;
             }
+            int i = RelayService.this.recWin;
+            if (i >= 0) {
+                RelayService.this.stopRec(i);
+            }
+            RelayService.this.stopAll();
         }
     };
+
+    @Override // android.app.Service
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
 
     public static void start(Context context) {
         context.startForegroundService(new Intent(context, (Class<?>) RelayService.class));
@@ -107,8 +118,9 @@ public class RelayService extends Service implements Relay.Listener {
         WinCfg winCfg = WinStore.get(this, i);
         winCfg.visible = true;
         WinStore.save(this, winCfg);
-        if (this.wins[i] == null) {
-            this.wins[i] = new FloatWin(this, i);
+        FloatWin[] floatWinArr = this.wins;
+        if (floatWinArr[i] == null) {
+            floatWinArr[i] = new FloatWin(this, i);
         }
         this.wins[i].show();
         this.lastExcl = "";
@@ -123,8 +135,9 @@ public class RelayService extends Service implements Relay.Listener {
         WinCfg winCfg = WinStore.get(this, i);
         winCfg.visible = false;
         WinStore.save(this, winCfg);
-        if (this.wins[i] != null) {
-            this.wins[i].hide();
+        FloatWin floatWin = this.wins[i];
+        if (floatWin != null) {
+            floatWin.hide();
             this.wins[i] = null;
         }
         this.lastExcl = "";
@@ -136,8 +149,9 @@ public class RelayService extends Service implements Relay.Listener {
         WinCfg[] winCfgArrAll = WinStore.all(this);
         for (int i = 0; i < 30; i++) {
             if (winCfgArrAll[i].assigned && winCfgArrAll[i].visible) {
-                if (this.wins[i] == null) {
-                    this.wins[i] = new FloatWin(this, i);
+                FloatWin[] floatWinArr = this.wins;
+                if (floatWinArr[i] == null) {
+                    floatWinArr[i] = new FloatWin(this, i);
                 }
                 this.wins[i].show();
             }
@@ -158,8 +172,9 @@ public class RelayService extends Service implements Relay.Listener {
         if (isRunning(i) || this.recWin == i) {
             stopWin(i);
         }
-        if (this.wins[i] != null) {
-            this.wins[i].hide();
+        FloatWin floatWin = this.wins[i];
+        if (floatWin != null) {
+            floatWin.hide();
             this.wins[i] = null;
         }
         WinStore.remove(this, i);
@@ -169,11 +184,13 @@ public class RelayService extends Service implements Relay.Listener {
     }
 
     public void expandWin(int i) {
-        if (this.wins[i] == null || !this.wins[i].isShown()) {
+        FloatWin floatWin = this.wins[i];
+        if (floatWin == null || !floatWin.isShown()) {
             showWin(i);
         }
-        if (this.wins[i] != null) {
-            this.wins[i].setExpanded(true);
+        FloatWin floatWin2 = this.wins[i];
+        if (floatWin2 != null) {
+            floatWin2.setExpanded(true);
         }
     }
 
@@ -196,15 +213,20 @@ public class RelayService extends Service implements Relay.Listener {
 
     public void onWinCfgChanged(int i) {
         if (WinStore.get(this, i).visible) {
-            if (this.wins[i] == null) {
-                this.wins[i] = new FloatWin(this, i);
+            FloatWin[] floatWinArr = this.wins;
+            FloatWin floatWin = floatWinArr[i];
+            if (floatWin == null) {
+                floatWinArr[i] = new FloatWin(this, i);
                 this.wins[i].show();
             } else {
-                this.wins[i].applyCfg();
+                floatWin.applyCfg();
             }
-        } else if (this.wins[i] != null) {
-            this.wins[i].hide();
-            this.wins[i] = null;
+        } else {
+            FloatWin floatWin2 = this.wins[i];
+            if (floatWin2 != null) {
+                floatWin2.hide();
+                this.wins[i] = null;
+            }
         }
         this.lastExcl = "";
         pushExcl();
@@ -213,17 +235,25 @@ public class RelayService extends Service implements Relay.Listener {
 
     public void reloadWinsAfterImport() {
         stopAll();
-        for (int i = 0; i < this.wins.length; i++) {
-            if (this.wins[i] != null) {
-                this.wins[i].hide();
-                this.wins[i] = null;
+        int i = 0;
+        while (true) {
+            FloatWin[] floatWinArr = this.wins;
+            if (i < floatWinArr.length) {
+                FloatWin floatWin = floatWinArr[i];
+                if (floatWin != null) {
+                    floatWin.hide();
+                    this.wins[i] = null;
+                }
+                i++;
+            } else {
+                WinStore.reload();
+                restoreWins();
+                this.lastExcl = "";
+                pushExcl();
+                refreshAll();
+                return;
             }
         }
-        WinStore.reload();
-        restoreWins();
-        this.lastExcl = "";
-        pushExcl();
-        refreshAll();
     }
 
     public void toggleWin(int i) {
@@ -235,7 +265,6 @@ public class RelayService extends Service implements Relay.Listener {
     }
 
     public void startWin(int i) {
-        boolean z;
         Relay relay = Relay.get();
         WinCfg winCfg = WinStore.get(this, i);
         if (!relay.isRunning()) {
@@ -247,59 +276,226 @@ public class RelayService extends Service implements Relay.Listener {
             recToggle(i);
             return;
         }
+        if (WinStore.points(this, i).length == 0) {
+            toast(Lang.t("没有触点，先添加触点", "No points — add one first"));
+            return;
+        }
+        if (WinStore.hasSwipe(this, i)) {
+            startSwipeWin(i, winCfg);
+            return;
+        }
         pushGlobal();
         pushExcl();
         relay.send("TARGET " + i);
         relay.send(pointsCmd(i));
         int length = WinStore.points(this, i).length / 2;
-        int i2 = 0;
-        for (int i3 = 0; i3 < length; i3++) {
-            int[] iArrPointParams = WinStore.pointParams(this, i, i3);
-            if (iArrPointParams[1] >= 0) {
-                z = false;
-            } else {
-                z = true;
-            }
-            relay.send("PSET " + i3 + " " + iArrPointParams[0] + " " + (z ? -1 : iArrPointParams[1]) + " " + iArrPointParams[2]);
+        for (int i2 = 0; i2 < length; i2++) {
+            int[] iArrPointParams = WinStore.pointParams(this, i, i2);
+            boolean z = iArrPointParams[1] < 0;
+            StringBuilder sb = new StringBuilder("PSET ");
+            sb.append(i2);
+            sb.append(" ");
+            sb.append(iArrPointParams[0]);
+            sb.append(" ");
+            sb.append(z ? -1 : iArrPointParams[1]);
+            sb.append(" ");
+            sb.append(iArrPointParams[2]);
+            relay.send(sb.toString());
         }
         relay.send("MODE " + winCfg.modeName());
         relay.send("COUNT " + winCfg.count);
         relay.send("YIELD 0");
-        StringBuilder sbAppend = new StringBuilder().append("HOLD ");
-        if (winCfg.trigger == 1) {
-            i2 = 1;
-        }
-        relay.send(sbAppend.append(i2).toString());
-        if (this.wins[i] != null) {
-            this.wins[i].hideDotsNow();
+        StringBuilder sb2 = new StringBuilder("HOLD ");
+        sb2.append(winCfg.trigger == 1 ? 1 : 0);
+        relay.send(sb2.toString());
+        FloatWin floatWin = this.wins[i];
+        if (floatWin != null) {
+            floatWin.hideDotsNow();
         }
         relay.send("START");
         this.jobWins.add(Integer.valueOf(i));
         refreshAll();
     }
 
+    private void startSwipeWin(final int i, WinCfg winCfg) {
+        pushGlobal();
+        pushExcl();
+        FloatWin floatWin = this.wins[i];
+        if (floatWin != null) {
+            floatWin.hideDotsNow();
+        }
+        final boolean[] zArr = {false};
+        this.swipeJobs.put(Integer.valueOf(i), zArr);
+        this.jobWins.add(Integer.valueOf(i));
+        refreshAll();
+        final float[] fArrPoints = WinStore.points(this, i);
+        final int[][] iArrAllPointParams = WinStore.allPointParams(this, i);
+        final int[][] iArrSwipeData = WinStore.swipeData(this, i);
+        final int i2 = winCfg.action;
+        final int i3 = winCfg.trigger == 1 ? 0 : winCfg.count;
+        new Thread(new Runnable() { // from class: com.fx.relay.RelayService.3
+            @Override // java.lang.Runnable
+            public void run() {
+                try {
+                    if (i2 == 0) {
+                        RelayService.this.runSwipeMulti(i, fArrPoints, iArrAllPointParams, iArrSwipeData, i3, zArr);
+                    } else {
+                        RelayService.this.runSwipeSeq(i, fArrPoints, iArrAllPointParams, iArrSwipeData, i3, zArr);
+                    }
+                } finally {
+                    RelayService.this.main.post(new Runnable() { // from class: com.fx.relay.RelayService.3.1
+                        @Override // java.lang.Runnable
+                        public void run() {
+                            RelayService.this.swipeJobs.remove(Integer.valueOf(i));
+                            RelayService.this.jobWins.remove(Integer.valueOf(i));
+                            RelayService.this.refreshAll();
+                        }
+                    });
+                }
+            }
+        }, "fxswipe-" + i).start();
+    }
+
+    /* JADX INFO: Access modifiers changed from: private */
+    public void runSwipeSeq(int i, float[] fArr, int[][] iArr, int[][] iArr2, int i2, boolean[] zArr) {
+        int length = fArr.length / 2;
+        int i3 = 0;
+        while (!zArr[0]) {
+            if (i2 > 0 && i3 >= i2) {
+                return;
+            }
+            for (int i4 = 0; i4 < length && !zArr[0]; i4++) {
+                int i5 = iArr[i4][0];
+                if (i5 <= 0) {
+                    i5 = i2 > 0 ? 1 : Integer.MAX_VALUE;
+                }
+                for (int i6 = 0; i6 < i5 && !zArr[0]; i6++) {
+                    execPoint(fArr, iArr, iArr2, i4);
+                    sleepStop(iArr[i4][2], zArr);
+                }
+            }
+            i3++;
+        }
+    }
+
+    /* JADX INFO: Access modifiers changed from: private */
+    public void runSwipeMulti(int i, final float[] fArr, final int[][] iArr, final int[][] iArr2, final int i2, final boolean[] zArr) {
+        int length = fArr.length / 2;
+        Thread[] threadArr = new Thread[length];
+        for (int i3 = 0; i3 < length; i3++) {
+            final int i4 = i3;
+            Thread thread = new Thread(new Runnable() { // from class: com.fx.relay.RelayService.4
+                @Override // java.lang.Runnable
+                public void run() {
+                    int i5 = iArr[i4][0];
+                    if (i5 <= 0 && (i5 = i2) <= 0) {
+                        i5 = Integer.MAX_VALUE;
+                    }
+                    for (int i6 = 0; i6 < i5 && !zArr[0]; i6++) {
+                        RelayService.this.execPoint(fArr, iArr, iArr2, i4);
+                        RelayService.sleepStop(iArr[i4][2], zArr);
+                    }
+                }
+            }, "fxswipe-" + i + "-" + i3);
+            threadArr[i3] = thread;
+            thread.start();
+        }
+        for (int i5 = 0; i5 < length; i5++) {
+            try {
+                threadArr[i5].join();
+            } catch (InterruptedException unused) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+    }
+
+    /* JADX INFO: Access modifiers changed from: private */
+    public void execPoint(float[] fArr, int[][] iArr, int[][] iArr2, int i) {
+        Relay relay = Relay.get();
+        if (relay.isRunning()) {
+            int i2 = i * 2;
+            float f = fArr[i2];
+            float f2 = fArr[i2 + 1];
+            if (iArr2[i][0] == 1) {
+                float[] fArrCurrentAffine = currentAffine(this);
+                int iRound = Math.round(Affine.applyX(fArrCurrentAffine, f, f2));
+                int iRound2 = Math.round(Affine.applyY(fArrCurrentAffine, f, f2));
+                int[] iArr3 = iArr2[i];
+                int iRound3 = Math.round(Affine.applyX(fArrCurrentAffine, iArr3[1], iArr3[2]));
+                int[] iArr4 = iArr2[i];
+                int iRound4 = Math.round(Affine.applyY(fArrCurrentAffine, iArr4[1], iArr4[2]));
+                int iMax = Math.max(50, Math.min(5000, iArr2[i][3]));
+                relay.send("FEED " + iRound + " " + iRound2 + " " + iRound3 + " " + iRound4 + " " + iMax);
+                sleepMs((long) iMax);
+                return;
+            }
+            int i3 = iArr[i][1];
+            int iMax2 = i3 < 0 ? 100 : Math.max(1, Math.min(60000, i3));
+            relay.send("TAP " + Math.round(f) + " " + Math.round(f2) + " " + iMax2);
+            sleepMs((long) iMax2);
+        }
+    }
+
+    private static void sleepMs(long j) {
+        try {
+            Thread.sleep(Math.max(0L, j));
+        } catch (InterruptedException unused) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /* JADX INFO: Access modifiers changed from: private */
+    public static void sleepStop(long j, boolean[] zArr) {
+        long jCurrentTimeMillis = System.currentTimeMillis() + Math.max(0L, j);
+        while (!zArr[0]) {
+            long jCurrentTimeMillis2 = jCurrentTimeMillis - System.currentTimeMillis();
+            if (jCurrentTimeMillis2 <= 0) {
+                return;
+            } else {
+                sleepMs(Math.min(jCurrentTimeMillis2, 50L));
+            }
+        }
+    }
+
     public void stopWin(int i) {
+        String str;
         Relay relay = Relay.get();
         if (this.recWin == i) {
             stopRec(i);
             return;
         }
+        boolean[] zArrRemove = this.swipeJobs.remove(Integer.valueOf(i));
+        if (zArrRemove != null) {
+            zArrRemove[0] = true;
+        }
+        boolean zRemove = this.playWins.remove(Integer.valueOf(i));
         if (this.jobWins.remove(Integer.valueOf(i)) && relay.isRunning()) {
-            relay.send("STOP " + i);
+            if (zRemove) {
+                str = "STOP";
+            } else {
+                str = "STOP " + i;
+            }
+            relay.send(str);
         }
         refreshAll();
     }
 
     public void stopAll() {
         Relay relay = Relay.get();
-        if (this.jobWins.isEmpty() && this.recWin < 0) {
-            return;
+        if (!this.jobWins.isEmpty() || this.recWin >= 0) {
+            Iterator<boolean[]> it = this.swipeJobs.values().iterator();
+            while (it.hasNext()) {
+                it.next()[0] = true;
+            }
+            this.swipeJobs.clear();
+            this.playWins.clear();
+            this.jobWins.clear();
+            if (relay.isRunning()) {
+                relay.send("STOP");
+            }
+            refreshAll();
         }
-        this.jobWins.clear();
-        if (relay.isRunning()) {
-            relay.send("STOP");
-        }
-        refreshAll();
     }
 
     private void recToggle(int i) {
@@ -356,15 +552,23 @@ public class RelayService extends Service implements Relay.Listener {
         }
         pushGlobal();
         pushExcl();
-        if (this.wins[i] != null) {
-            this.wins[i].hideDotsNow();
+        FloatWin floatWin = this.wins[i];
+        if (floatWin != null) {
+            floatWin.hideDotsNow();
         }
         relay.send("TARGET " + i);
         relay.send("REC LOAD " + WinStore.recPath(i));
         relay.send("HOLD " + (z ? 1 : 0));
-        relay.send("YIELD " + (z ? 0 : 2));
-        relay.send("PLAY " + (z ? 1000 : winCfg.recCount) + " " + String.format(Locale.US, "%.2f", Float.valueOf(winCfg.speed)));
+        StringBuilder sb = new StringBuilder("YIELD ");
+        sb.append(z ? 0 : 2);
+        relay.send(sb.toString());
+        StringBuilder sb2 = new StringBuilder("PLAY ");
+        sb2.append(z ? 1000 : winCfg.recCount);
+        sb2.append(" ");
+        sb2.append(String.format(Locale.US, "%.2f", Float.valueOf(winCfg.speed)));
+        relay.send(sb2.toString());
         this.jobWins.add(Integer.valueOf(i));
+        this.playWins.add(Integer.valueOf(i));
         this.recWin = -1;
         refreshAll();
     }
@@ -395,45 +599,60 @@ public class RelayService extends Service implements Relay.Listener {
     private String pointsCmd(int i) {
         float[] fArrPoints = WinStore.points(this, i);
         int length = fArrPoints.length / 2;
-        StringBuilder sbAppend = new StringBuilder("POINTS ").append(length);
+        StringBuilder sb = new StringBuilder("POINTS ");
+        sb.append(length);
         for (int i2 = 0; i2 < length * 2; i2++) {
-            sbAppend.append(' ').append(Math.round(fArrPoints[i2]));
+            sb.append(' ');
+            sb.append(Math.round(fArrPoints[i2]));
         }
-        return sbAppend.toString();
+        return sb.toString();
     }
 
     public void pushGlobal() {
         Relay relay = Relay.get();
-        if (!relay.isRunning()) {
-            return;
+        if (relay.isRunning()) {
+            int[] iArrRealSize = Env.realSize(this);
+            relay.send("SCREEN " + iArrRealSize[0] + " " + iArrRealSize[1]);
+            float[] fArrCurrentAffine = currentAffine(this);
+            relay.send(String.format(Locale.US, "AFF %.9f %.9f %.9f %.9f %.9f %.9f", Float.valueOf(fArrCurrentAffine[0]), Float.valueOf(fArrCurrentAffine[1]), Float.valueOf(fArrCurrentAffine[2]), Float.valueOf(fArrCurrentAffine[3]), Float.valueOf(fArrCurrentAffine[4]), Float.valueOf(fArrCurrentAffine[5])));
         }
-        int[] iArrRealSize = Env.realSize(this);
-        relay.send("SCREEN " + iArrRealSize[0] + " " + iArrRealSize[1]);
-        float[] fArrCurrentAffine = currentAffine(this);
-        relay.send(String.format(Locale.US, "AFF %.9f %.9f %.9f %.9f %.9f %.9f", Float.valueOf(fArrCurrentAffine[0]), Float.valueOf(fArrCurrentAffine[1]), Float.valueOf(fArrCurrentAffine[2]), Float.valueOf(fArrCurrentAffine[3]), Float.valueOf(fArrCurrentAffine[4]), Float.valueOf(fArrCurrentAffine[5])));
     }
 
     public void pushExcl() {
         int[] iArrRecFabRect;
         int[] iArrExclRect;
         Relay relay = Relay.get();
-        if (!relay.isRunning()) {
-            return;
-        }
-        StringBuilder sb = new StringBuilder();
-        int i = 0;
-        for (FloatWin floatWin : this.wins) {
-            if (floatWin != null && floatWin.isShown() && (iArrExclRect = floatWin.exclRect()) != null) {
-                sb.append(' ').append(iArrExclRect[0]).append(' ').append(iArrExclRect[1]).append(' ').append(iArrExclRect[2]).append(' ').append(iArrExclRect[3]);
-                i++;
+        if (relay.isRunning()) {
+            StringBuilder sb = new StringBuilder();
+            int i = 0;
+            for (FloatWin floatWin : this.wins) {
+                if (floatWin != null && floatWin.isShown() && (iArrExclRect = floatWin.exclRect()) != null) {
+                    sb.append(' ');
+                    sb.append(iArrExclRect[0]);
+                    sb.append(' ');
+                    sb.append(iArrExclRect[1]);
+                    sb.append(' ');
+                    sb.append(iArrExclRect[2]);
+                    sb.append(' ');
+                    sb.append(iArrExclRect[3]);
+                    i++;
+                }
+                if (floatWin != null && (iArrRecFabRect = floatWin.recFabRect()) != null) {
+                    sb.append(' ');
+                    sb.append(iArrRecFabRect[0]);
+                    sb.append(' ');
+                    sb.append(iArrRecFabRect[1]);
+                    sb.append(' ');
+                    sb.append(iArrRecFabRect[2]);
+                    sb.append(' ');
+                    sb.append(iArrRecFabRect[3]);
+                    i++;
+                }
             }
-            if (floatWin != null && (iArrRecFabRect = floatWin.recFabRect()) != null) {
-                sb.append(' ').append(iArrRecFabRect[0]).append(' ').append(iArrRecFabRect[1]).append(' ').append(iArrRecFabRect[2]).append(' ').append(iArrRecFabRect[3]);
-                i++;
+            String str = "EXCL " + i + ((Object) sb);
+            if (str.equals(this.lastExcl)) {
+                return;
             }
-        }
-        String str = "EXCL " + i + ((Object) sb);
-        if (!str.equals(this.lastExcl)) {
             this.lastExcl = str;
             relay.send(str);
         }
@@ -442,6 +661,7 @@ public class RelayService extends Service implements Relay.Listener {
     @Override // android.app.Service
     public void onCreate() {
         super.onCreate();
+        CrashLog.install(this);
         Lang.en(this);
         inst = this;
         Relay.get().addListener(this);
@@ -453,7 +673,7 @@ public class RelayService extends Service implements Relay.Listener {
             } else {
                 registerReceiver(this.screenOff, intentFilter);
             }
-        } catch (Throwable th) {
+        } catch (Throwable unused) {
         }
     }
 
@@ -485,7 +705,7 @@ public class RelayService extends Service implements Relay.Listener {
             refreshAll();
         } else {
             this.starting = true;
-            new Thread(new Runnable() { // from class: com.fx.relay.RelayService.3
+            new Thread(new Runnable() { // from class: com.fx.relay.RelayService.5
                 @Override // java.lang.Runnable
                 public final void run() {
                     RelayService.this.lambda$ensureStarted$1();
@@ -496,7 +716,7 @@ public class RelayService extends Service implements Relay.Listener {
 
     public void lambda$ensureStarted$1() {
         final boolean zStart = Relay.get().start(getApplicationContext());
-        this.main.post(new Runnable() { // from class: com.fx.relay.RelayService.4
+        this.main.post(new Runnable() { // from class: com.fx.relay.RelayService.6
             @Override // java.lang.Runnable
             public final void run() {
                 RelayService.this.lambda$ensureStarted$0(zStart);
@@ -517,7 +737,7 @@ public class RelayService extends Service implements Relay.Listener {
     }
 
     private void toast(String str) {
-        Toast.makeText(this, str, 0).show();
+        SysToast.show(this, str, 0);
     }
 
     @Override // android.app.Service
@@ -525,10 +745,7 @@ public class RelayService extends Service implements Relay.Listener {
         this.main.removeCallbacks(this.tick);
         try {
             unregisterReceiver(this.screenOff);
-        } catch (Throwable th) {
-        }
-        if (inst == this) {
-            inst = null;
+        } catch (Throwable unused) {
         }
         for (int i = 0; i < this.wins.length; i++) {
             if (this.wins[i] != null) {
@@ -538,12 +755,10 @@ public class RelayService extends Service implements Relay.Listener {
         }
         Relay.get().removeListener(this);
         Relay.get().stopAsync();
+        if (inst == this) {
+            inst = null;
+        }
         super.onDestroy();
-    }
-
-    @Override // android.app.Service
-    public IBinder onBind(Intent intent) {
-        return null;
     }
 
     @Override // com.fx.relay.Relay.Listener
@@ -553,8 +768,9 @@ public class RelayService extends Service implements Relay.Listener {
             int iTailId = tailId(str);
             if (iTailId >= 0) {
                 this.jobWins.remove(Integer.valueOf(iTailId));
+                this.playWins.remove(Integer.valueOf(iTailId));
             }
-            this.main.post(new Runnable() { // from class: com.fx.relay.RelayService.5
+            this.main.post(new Runnable() { // from class: com.fx.relay.RelayService.7
                 @Override // java.lang.Runnable
                 public final void run() {
                     RelayService.this.refreshAll();
@@ -566,8 +782,9 @@ public class RelayService extends Service implements Relay.Listener {
             int iTailId2 = tailId(str);
             if (iTailId2 >= 0) {
                 this.jobWins.remove(Integer.valueOf(iTailId2));
+                this.playWins.remove(Integer.valueOf(iTailId2));
             }
-            this.main.post(new Runnable() { // from class: com.fx.relay.RelayService.6
+            this.main.post(new Runnable() { // from class: com.fx.relay.RelayService.8
                 @Override // java.lang.Runnable
                 public final void run() {
                     RelayService.this.refreshAll();
@@ -577,7 +794,7 @@ public class RelayService extends Service implements Relay.Listener {
         }
         if (str.startsWith("EV RECDONE")) {
             this.recWin = -1;
-            this.main.post(new Runnable() { // from class: com.fx.relay.RelayService.7
+            this.main.post(new Runnable() { // from class: com.fx.relay.RelayService.9
                 @Override // java.lang.Runnable
                 public final void run() {
                     RelayService.this.refreshAll();
@@ -593,7 +810,7 @@ public class RelayService extends Service implements Relay.Listener {
         }
         try {
             return Integer.parseInt(strArrSplit[2]);
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException unused) {
             return -1;
         }
     }
@@ -615,7 +832,7 @@ public class RelayService extends Service implements Relay.Listener {
         notificationManager.createNotificationChannel(notificationChannel);
         try {
             notificationManager.deleteNotificationChannel("relay");
-        } catch (Throwable th) {
+        } catch (Throwable unused) {
         }
     }
 

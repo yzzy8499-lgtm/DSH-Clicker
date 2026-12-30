@@ -3,9 +3,8 @@ package com.fx.relay;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import androidx.annotation.VisibleForTesting;
 
-/* loaded from: classes.dex */
+/* Recovered from the v1.7 APK and cleaned for rebuilding. */
 public final class Ui {
     private Ui() {
     }
@@ -23,15 +22,15 @@ public final class Ui {
     }
 
     static boolean lambda$pressable$0(View view, MotionEvent motionEvent) {
-        switch (motionEvent.getActionMasked()) {
-            case WinCfg.ACT_SIMUL /* 0 */:
-                view.setAlpha(0.55f);
-                break;
-            case 1:
-            case VisibleForTesting.PACKAGE_PRIVATE /* 3 */:
-                view.setAlpha(1.0f);
-                break;
+        int actionMasked = motionEvent.getActionMasked();
+        if (actionMasked == 0) {
+            view.setAlpha(0.55f);
+            return false;
         }
+        if (actionMasked != 1 && actionMasked != 3) {
+            return false;
+        }
+        view.setAlpha(1.0f);
         return false;
     }
 

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/dotRoot"
-    android:layout_width="62dp"
-    android:layout_height="62dp">
+    android:layout_width="31dp"
+    android:layout_height="31dp">
     <TextView
-        android:textSize="16sp"
+        android:textSize="13sp"
         android:textStyle="bold"
         android:textColor="#ffe0fbff"
         android:gravity="center"
@@ -20,12 +20,12 @@
         android:fontFamily="sans-serif-medium"
         android:letterSpacing="0.02"/>
     <TextView
-        android:textSize="14sp"
+        android:textSize="9sp"
         android:textColor="#ffffffff"
         android:gravity="center"
         android:layout_gravity="end|top"
         android:id="@+id/dotCfg"
-        android:layout_width="26dp"
-        android:layout_height="24dp"
+        android:layout_width="14dp"
+        android:layout_height="14dp"
         android:text="⚙"/>
 </FrameLayout>

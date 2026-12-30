@@ -17,22 +17,24 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/* loaded from: classes.dex */
+/* Recovered from the v1.7 APK and cleaned for rebuilding. */
 public final class Relay {
     private static final Relay INSTANCE = new Relay();
     private static final Pattern READY = Pattern.compile("name=(.*?) xr=(-?\\d+),(-?\\d+) yr=(-?\\d+),(-?\\d+) slots=(\\d+) synth=(\\d+) grab=(\\d+)");
-    public static final String REMOTE = "/data/local/tmp/fxrelay2";
+    public static final String REMOTE = "/data/local/tmp/fxrelay3";
     private static final String TAG = "fxrelay";
     private volatile Info info;
-    private volatile String lastError = "";
-    private final List<Listener> listeners = new CopyOnWriteArrayList();
     private Process proc;
     private volatile boolean running;
     private int tapCounter;
     private BufferedWriter writer;
+    private volatile String lastError = "";
+    private final List<Listener> listeners = new CopyOnWriteArrayList();
+    private final AtomicBoolean startingGuard = new AtomicBoolean(false);
 
     public interface Listener {
         void onRelayEvent(String str);
@@ -52,7 +54,11 @@ public final class Relay {
         public String name = "";
 
         public String shortName() {
-            return this.name + " · " + (this.dev.startsWith("/dev/input/") ? this.dev.substring(11) : this.dev);
+            StringBuilder sb = new StringBuilder();
+            sb.append(this.name);
+            sb.append(" · ");
+            sb.append(this.dev.startsWith("/dev/input/") ? this.dev.substring(11) : this.dev);
+            return sb.toString();
         }
 
         public String toString() {
@@ -88,9 +94,10 @@ public final class Relay {
     }
 
     public void addListener(Listener listener) {
-        if (listener != null && !this.listeners.contains(listener)) {
-            this.listeners.add(listener);
+        if (listener == null || this.listeners.contains(listener)) {
+            return;
         }
+        this.listeners.add(listener);
     }
 
     public void removeListener(Listener listener) {
@@ -102,7 +109,7 @@ public final class Relay {
         while (it.hasNext()) {
             try {
                 it.next().onRelayEvent(str);
-            } catch (Throwable th) {
+            } catch (Throwable unused) {
             }
         }
     }
@@ -112,7 +119,7 @@ public final class Relay {
         while (it.hasNext()) {
             try {
                 it.next().onRelayLog(str);
-            } catch (Throwable th) {
+            } catch (Throwable unused) {
             }
         }
     }
@@ -167,14 +174,14 @@ public final class Relay {
 
     public static void deploy(Context context) throws Exception {
         byte[] bArrAssetBinary = assetBinary(context);
-        final Process processNewProcess = ShizukuEx.newProcess(new String[]{"sh", "-c", "mkdir -p /data/local/tmp; head -c " + bArrAssetBinary.length + " > /data/local/tmp/.fxrelay2.new && chmod 700 /data/local/tmp/.fxrelay2.new && mv -f /data/local/tmp/.fxrelay2.new " + REMOTE + " && wc -c < " + REMOTE});
+        final Process processNewProcess = ShizukuEx.newProcess(new String[]{"sh", "-c", "mkdir -p /data/local/tmp; head -c " + bArrAssetBinary.length + " > /data/local/tmp/.fxrelay3.new && chmod 700 /data/local/tmp/.fxrelay3.new && mv -f /data/local/tmp/.fxrelay3.new /data/local/tmp/fxrelay3 && wc -c < /data/local/tmp/fxrelay3"});
         final StringBuilder sb = new StringBuilder();
         Thread thread = new Thread(new Runnable() { // from class: com.fx.relay.Relay.1
             @Override // java.lang.Runnable
             public final void run() {
                 try {
                     Relay.lambda$deploy$0(processNewProcess, sb);
-                } catch (IOException e) {
+                } catch (IOException unused) {
                 }
             }
         }, "fxrelay-deploy");
@@ -195,9 +202,10 @@ public final class Relay {
                 j = Long.parseLong(str);
             }
         }
-        if (j != bArrAssetBinary.length) {
-            throw new IOException(Lang.t("部署校验失败: 期望 ", "Deploy verify failed: expected ") + bArrAssetBinary.length + Lang.t(" 字节, 实际 ", " bytes, got ") + j + " " + strDrain);
+        if (j == bArrAssetBinary.length) {
+            return;
         }
+        throw new IOException(Lang.t("部署校验失败: 期望 ", "Deploy verify failed: expected ") + bArrAssetBinary.length + Lang.t(" 字节, 实际 ", " bytes, got ") + j + " " + strDrain);
     }
 
     static void lambda$deploy$0(Process process, StringBuilder sb) throws IOException {
@@ -206,13 +214,14 @@ public final class Relay {
             while (true) {
                 String line = bufferedReader.readLine();
                 if (line != null) {
-                    sb.append(line).append('\n');
+                    sb.append(line);
+                    sb.append('\n');
                 } else {
                     bufferedReader.close();
                     return;
                 }
             }
-        } catch (IOException e) {
+        } catch (IOException unused) {
         }
     }
 
@@ -233,11 +242,12 @@ public final class Relay {
                 if (i >= 200) {
                     break;
                 }
-                sb.append(line).append('\n');
+                sb.append(line);
+                sb.append('\n');
                 i = i2;
             }
             bufferedReader.close();
-        } catch (IOException e) {
+        } catch (IOException unused) {
         }
         return sb.toString();
     }
@@ -246,34 +256,99 @@ public final class Relay {
         if (this.running) {
             return true;
         }
+        if (!this.startingGuard.compareAndSet(false, true)) {
+            this.lastError = Lang.t("守护进程正在启动中，已阻止重复启动", "Daemon is already starting; duplicate start blocked");
+            return false;
+        }
+        try {
+            return startInner(context);
+        } finally {
+            this.startingGuard.set(false);
+        }
+    }
+
+    private String otherDaemon() {
+        try {
+            final Process processNewProcess = ShizukuEx.newProcess(new String[]{"sh", "-c", "ps -A -o PID,ARGS 2>/dev/null || ps -A"});
+            final StringBuilder sb = new StringBuilder();
+            Thread thread = new Thread(new Runnable() { // from class: com.fx.relay.Relay.2
+                @Override // java.lang.Runnable
+                public void run() {
+                    try {
+                        BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(processNewProcess.getInputStream(), StandardCharsets.UTF_8));
+                        while (true) {
+                            String line = bufferedReader.readLine();
+                            if (line != null) {
+                                StringBuilder sb2 = sb;
+                                sb2.append(line);
+                                sb2.append('\n');
+                            } else {
+                                bufferedReader.close();
+                                return;
+                            }
+                        }
+                    } catch (IOException unused) {
+                    }
+                }
+            }, "fxrelay-ps");
+            thread.setDaemon(true);
+            thread.start();
+            thread.join(5000L);
+            if (thread.isAlive()) {
+                processNewProcess.destroy();
+                return null;
+            }
+            Pattern patternCompile = Pattern.compile("fxrelay(z|2|3)?(?![0-9A-Za-z])");
+            for (String str : sb.toString().split("\n")) {
+                if (!str.contains("--probe") && !str.contains("sh -c") && !str.contains(".fxrelay") && !str.contains("head -c") && !str.contains("ps -A")) {
+                    Matcher matcher = patternCompile.matcher(str);
+                    if (matcher.find()) {
+                        return matcher.group();
+                    }
+                }
+            }
+            return null;
+        } catch (Throwable th) {
+            Log.w(TAG, "otherDaemon check failed: " + th);
+            return null;
+        }
+    }
+
+    private boolean startInner(Context context) {
         this.lastError = "";
         if (!ShizukuEx.ready()) {
             this.lastError = Lang.t("Shizuku 未连接或未授权", "Shizuku not connected or not granted");
             return false;
         }
+        String strOtherDaemon = otherDaemon();
+        if (strOtherDaemon != null) {
+            this.lastError = Lang.t("检测到另一个连点器实例正在运行（" + strOtherDaemon + "），已阻止重复启动，请先停掉另一个版本", "Another clicker instance is already running (" + strOtherDaemon + "); duplicate start blocked, stop the other version first");
+            fireLog(this.lastError);
+            return false;
+        }
         try {
             deploy(context);
             try {
-                final Process processNewProcess = ShizukuEx.newProcess(new String[]{"sh", "-c", "exec /data/local/tmp/fxrelay2 --verbose"});
+                final Process processNewProcess = ShizukuEx.newProcess(new String[]{"sh", "-c", "exec /data/local/tmp/fxrelay3 --verbose"});
                 this.proc = processNewProcess;
                 final CountDownLatch countDownLatch = new CountDownLatch(1);
-                Thread thread = new Thread(new Runnable() { // from class: com.fx.relay.Relay.2
+                Thread thread = new Thread(new Runnable() { // from class: com.fx.relay.Relay.3
                     @Override // java.lang.Runnable
                     public final void run() {
                         try {
                             Relay.this.lambda$start$1(processNewProcess, countDownLatch);
-                        } catch (IOException e) {
+                        } catch (IOException unused) {
                         }
                     }
                 }, "fxrelay-out");
                 thread.setDaemon(true);
                 thread.start();
-                Thread thread2 = new Thread(new Runnable() { // from class: com.fx.relay.Relay.3
+                Thread thread2 = new Thread(new Runnable() { // from class: com.fx.relay.Relay.4
                     @Override // java.lang.Runnable
                     public final void run() {
                         try {
                             Relay.this.lambda$start$2(processNewProcess);
-                        } catch (IOException e) {
+                        } catch (IOException unused) {
                         }
                     }
                 }, "fxrelay-err");
@@ -295,22 +370,22 @@ public final class Relay {
                         }
                         stop();
                         return false;
-                    } catch (InterruptedException e) {
+                    } catch (InterruptedException unused) {
                         Thread.currentThread().interrupt();
                         stop();
                         return false;
                     }
-                } catch (Throwable th) {
+                } catch (Throwable unused2) {
                     this.lastError = Lang.t("无法打开控制通道", "Can't open the control channel");
                     stop();
                     return false;
                 }
-            } catch (Exception e2) {
-                this.lastError = Lang.t("启动失败: ", "Start failed: ") + e2.getMessage();
+            } catch (Exception e) {
+                this.lastError = Lang.t("启动失败: ", "Start failed: ") + e.getMessage();
                 return false;
             }
-        } catch (Exception e3) {
-            this.lastError = Lang.t("投放 daemon 失败: ", "Failed to deploy daemon: ") + e3.getMessage();
+        } catch (Exception e2) {
+            this.lastError = Lang.t("投放 daemon 失败: ", "Failed to deploy daemon: ") + e2.getMessage();
             return false;
         }
     }
@@ -358,7 +433,7 @@ public final class Relay {
                     return;
                 }
             }
-        } catch (IOException e) {
+        } catch (IOException unused) {
         }
     }
 
@@ -401,11 +476,11 @@ public final class Relay {
     public synchronized void stop() {
         try {
             send("QUIT");
-        } catch (Throwable th) {
+        } catch (Throwable unused) {
         }
         try {
             Thread.sleep(150L);
-        } catch (InterruptedException e) {
+        } catch (InterruptedException unused2) {
         }
         Process process = this.proc;
         this.proc = null;
@@ -413,11 +488,11 @@ public final class Relay {
         if (process != null) {
             try {
                 Thread.sleep(250L);
-            } catch (InterruptedException e2) {
+            } catch (InterruptedException unused3) {
             }
             try {
                 process.destroy();
-            } catch (Throwable th2) {
+            } catch (Throwable unused4) {
             }
         }
         this.running = false;
@@ -425,7 +500,7 @@ public final class Relay {
     }
 
     public void stopAsync() {
-        new Thread(new Runnable() { // from class: com.fx.relay.Relay.4
+        new Thread(new Runnable() { // from class: com.fx.relay.Relay.5
             @Override // java.lang.Runnable
             public final void run() {
                 Relay.this.stop();

@@ -13,9 +13,8 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.util.Locale;
-import java.util.Objects;
 
-/* loaded from: classes.dex */
+/* Recovered from the v1.7 APK and cleaned for rebuilding. */
 public class WinSettingsActivity extends Activity {
     public static final String EXTRA_WIN = "win";
     private static final int HOLD_DEF = 100;
@@ -60,8 +59,9 @@ public class WinSettingsActivity extends Activity {
         Lang.apply(findViewById(android.R.id.content));
         Frost.applyPage(this);
         Ui.pressableAll(findViewById(android.R.id.content));
-        this.win = getIntent().getIntExtra(EXTRA_WIN, 0);
-        this.c = WinStore.get(this, this.win);
+        int intExtra = getIntent().getIntExtra(EXTRA_WIN, 0);
+        this.win = intExtra;
+        this.c = WinStore.get(this, intExtra);
         this.eName = (EditText) findViewById(R.id.sName);
         this.eCount = (EditText) findViewById(R.id.sCount);
         this.eHold = (EditText) findViewById(R.id.sHold);
@@ -76,8 +76,9 @@ public class WinSettingsActivity extends Activity {
         this.eSpeed = (EditText) findViewById(R.id.sSpeed);
         this.vOpacity = (TextView) findViewById(R.id.sOpacityVal);
         this.vRadius = (TextView) findViewById(R.id.sRadiusVal);
-        this.vSpeed = (TextView) findViewById(R.id.sSpeedVal);
-        this.vSpeed.setVisibility(8);
+        TextView textView = (TextView) findViewById(R.id.sSpeedVal);
+        this.vSpeed = textView;
+        textView.setVisibility(8);
         this.vRec = (TextView) findViewById(R.id.sRecState);
         this.vTitle = (TextView) findViewById(R.id.sTitle);
         this.vPoints = (TextView) findViewById(R.id.sPointInfo);
@@ -109,7 +110,7 @@ public class WinSettingsActivity extends Activity {
         try {
             String strTrim = editText.getText().toString().trim();
             return strTrim.isEmpty() ? f : Float.parseFloat(strTrim);
-        } catch (Exception e) {
+        } catch (Exception unused) {
             return f;
         }
     }
@@ -121,7 +122,7 @@ public class WinSettingsActivity extends Activity {
         }
         final WinSettingsActivity target = winSettingsActivity;
         target.runOnUiThread(new Runnable() {
-            @Override
+            @Override // java.lang.Runnable
             public final void run() {
                 target.refreshFromStore();
             }
@@ -129,6 +130,8 @@ public class WinSettingsActivity extends Activity {
     }
 
     public void refreshFromStore() {
+        String str;
+        String str2;
         if (this.binding) {
             return;
         }
@@ -157,7 +160,15 @@ public class WinSettingsActivity extends Activity {
         }
         this.cInf.setChecked((this.c.action == 2 ? this.c.recCount : this.c.count) <= 0);
         this.cFollow.setChecked(this.c.holdMs < 0);
-        this.bDots.setText(this.c.dots ? Lang.t("隐藏", "Hide") : Lang.t("显示", "Show"));
+        TextView textView = this.bDots;
+        if (this.c.dots) {
+            str = "隐藏";
+            str2 = "Hide";
+        } else {
+            str = "显示";
+            str2 = "Show";
+        }
+        textView.setText(Lang.t(str, str2));
         this.eHold.setEnabled(this.c.holdMs >= 0);
         this.sOpacity.setProgress(Math.max(0, Math.min(90, this.c.opacity - 10)));
         this.sRadius.setProgress(this.c.radiusDp);
@@ -167,6 +178,8 @@ public class WinSettingsActivity extends Activity {
     }
 
     private void fill() {
+        String str;
+        String str2;
         this.binding = true;
         this.c = WinStore.get(this, this.win);
         this.vTitle.setText(Lang.t("窗口设置 · ", "Window Settings · ") + this.c.name);
@@ -181,7 +194,15 @@ public class WinSettingsActivity extends Activity {
         this.eHold.setText(String.valueOf(z ? 100 : this.c.holdMs));
         this.eHold.setEnabled(!z);
         this.cFollow.setChecked(z);
-        this.bDots.setText(this.c.dots ? Lang.t("隐藏", "Hide") : Lang.t("显示", "Show"));
+        TextView textView = this.bDots;
+        if (this.c.dots) {
+            str = "隐藏";
+            str2 = "Hide";
+        } else {
+            str = "显示";
+            str2 = "Show";
+        }
+        textView.setText(Lang.t(str, str2));
         this.eInterval.setText(String.valueOf(this.c.intervalMs));
         buildChips();
         syncLabels();
@@ -206,11 +227,11 @@ public class WinSettingsActivity extends Activity {
         this.rowTrig.removeAllViews();
         String[] strArr = {Lang.t("点击开/关", "Tap on/off"), Lang.t("按住/松手", "Hold/release")};
         for (int i = 0; i < 2; i++) {
-            final int idx = i;
+            final int triggerIndex = i;
             TextView textViewChip = chip(strArr[i], this.c.trigger == i, new View.OnClickListener() {
-                @Override
+                @Override // android.view.View.OnClickListener
                 public final void onClick(View view) {
-                    WinSettingsActivity.this.lambda$buildChips$0(idx, view);
+                    WinSettingsActivity.this.lambda$buildChips$0(triggerIndex, view);
                 }
             });
             if (i == 0) {
@@ -240,6 +261,8 @@ public class WinSettingsActivity extends Activity {
         this.rowTap.setVisibility(8);
         findViewById(R.id.sHoldRow).setVisibility(8);
         findViewById(R.id.sPointsRow).setVisibility(z ? 8 : 0);
+        findViewById(R.id.sAddTapRow).setVisibility(z ? 8 : 0);
+        findViewById(R.id.sAddSwipeRow).setVisibility(z ? 8 : 0);
     }
 
     public void lambda$buildChips$0(int i, View view) {
@@ -268,12 +291,33 @@ public class WinSettingsActivity extends Activity {
         this.binding = z;
     }
 
-    private void syncLabels() {
+    /* JADX INFO: Access modifiers changed from: private */
+    public void syncLabels() {
+        String str;
+        String str2;
+        String str3;
+        String str4;
         this.vOpacity.setText(this.c.opacity + "%");
         this.vRadius.setText(this.c.radiusDp + "dp");
-        this.vRec.setText(this.c.hasRec ? Lang.t("已录制（点窗口回放）", "Recorded (tap window to replay)") : Lang.t("还没录制，按窗口 ● 录制", "Not recorded yet — tap ● on the window to record"));
+        TextView textView = this.vRec;
+        if (this.c.hasRec) {
+            str = "已录制（点窗口回放）";
+            str2 = "Recorded (tap window to replay)";
+        } else {
+            str = "还没录制，按窗口 ● 录制";
+            str2 = "Not recorded yet — tap ● on the window to record";
+        }
+        textView.setText(Lang.t(str, str2));
         this.vPoints.setText((WinStore.points(this, this.win).length / 2) + Lang.t(" 个", ""));
-        this.bDots.setText(this.c.dots ? Lang.t("隐藏", "Hide") : Lang.t("显示", "Show"));
+        TextView textView2 = this.bDots;
+        if (this.c.dots) {
+            str3 = "隐藏";
+            str4 = "Hide";
+        } else {
+            str3 = "显示";
+            str4 = "Show";
+        }
+        textView2.setText(Lang.t(str3, str4));
     }
 
     private void wire() {
@@ -295,19 +339,31 @@ public class WinSettingsActivity extends Activity {
                 WinSettingsActivity.this.lambda$wire$4(view);
             }
         });
-        findViewById(R.id.sAdd).setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.WinSettingsActivity.7
+        findViewById(R.id.sAddTap).setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.WinSettingsActivity.7
             @Override // android.view.View.OnClickListener
             public final void onClick(View view) {
                 WinSettingsActivity.this.lambda$wire$5(view);
             }
         });
-        findViewById(R.id.sDel).setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.WinSettingsActivity.8
+        findViewById(R.id.sAddSwipe).setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.WinSettingsActivity.8
+            @Override // android.view.View.OnClickListener
+            public void onClick(View view) {
+                WinSettingsActivity winSettingsActivity = WinSettingsActivity.this;
+                if (WinStore.addPoint(winSettingsActivity, winSettingsActivity.win, 1)) {
+                    WinSettingsActivity.this.touchWindow();
+                    WinSettingsActivity.this.syncLabels();
+                } else {
+                    Toast.makeText(WinSettingsActivity.this, Lang.t("最多 20 个触点", "Max 20 points"), 0).show();
+                }
+            }
+        });
+        findViewById(R.id.sDel).setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.WinSettingsActivity.9
             @Override // android.view.View.OnClickListener
             public final void onClick(View view) {
                 WinSettingsActivity.this.lambda$wire$6(view);
             }
         });
-        this.eName.addTextChangedListener(new TextWatcher() { // from class: com.fx.relay.WinSettingsActivity.9
+        this.eName.addTextChangedListener(new TextWatcher() { // from class: com.fx.relay.WinSettingsActivity.10
             @Override // android.text.TextWatcher
             public void beforeTextChanged(CharSequence charSequence, int i, int i2, int i3) {
             }
@@ -318,25 +374,26 @@ public class WinSettingsActivity extends Activity {
 
             @Override // android.text.TextWatcher
             public void afterTextChanged(Editable editable) {
-                if (!WinSettingsActivity.this.binding) {
-                    WinSettingsActivity.this.apply();
-                    WinSettingsActivity.this.vTitle.setText(Lang.t("窗口设置 · ", "Window Settings · ") + WinSettingsActivity.this.c.name);
+                if (WinSettingsActivity.this.binding) {
+                    return;
                 }
+                WinSettingsActivity.this.apply();
+                WinSettingsActivity.this.vTitle.setText(Lang.t("窗口设置 · ", "Window Settings · ") + WinSettingsActivity.this.c.name);
             }
         });
-        this.cInf.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() { // from class: com.fx.relay.WinSettingsActivity.10
+        this.cInf.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() { // from class: com.fx.relay.WinSettingsActivity.11
             @Override // android.widget.CompoundButton.OnCheckedChangeListener
             public final void onCheckedChanged(CompoundButton compoundButton, boolean z) {
                 WinSettingsActivity.this.lambda$wire$7(compoundButton, z);
             }
         });
-        this.bDots.setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.WinSettingsActivity.11
+        this.bDots.setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.WinSettingsActivity.12
             @Override // android.view.View.OnClickListener
             public final void onClick(View view) {
                 WinSettingsActivity.this.lambda$wire$8(view);
             }
         });
-        this.cFollow.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() { // from class: com.fx.relay.WinSettingsActivity.12
+        this.cFollow.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() { // from class: com.fx.relay.WinSettingsActivity.13
             @Override // android.widget.CompoundButton.OnCheckedChangeListener
             public final void onCheckedChanged(CompoundButton compoundButton, boolean z) {
                 WinSettingsActivity.this.lambda$wire$9(compoundButton, z);
@@ -347,13 +404,13 @@ public class WinSettingsActivity extends Activity {
         numWatcher(this.eInterval);
         numWatcher(this.eW);
         numWatcher(this.eH);
-        this.sOpacity.setOnSeekBarChangeListener(seek(new OnSeek() { // from class: com.fx.relay.WinSettingsActivity.13
+        this.sOpacity.setOnSeekBarChangeListener(seek(new OnSeek() { // from class: com.fx.relay.WinSettingsActivity.14
             @Override // com.fx.relay.WinSettingsActivity.OnSeek
             public final void on(int i) {
                 WinSettingsActivity.this.lambda$wire$10(i);
             }
         }));
-        this.sRadius.setOnSeekBarChangeListener(seek(new OnSeek() { // from class: com.fx.relay.WinSettingsActivity.14
+        this.sRadius.setOnSeekBarChangeListener(seek(new OnSeek() { // from class: com.fx.relay.WinSettingsActivity.15
             @Override // com.fx.relay.WinSettingsActivity.OnSeek
             public final void on(int i) {
                 WinSettingsActivity.this.lambda$wire$11(i);
@@ -395,7 +452,7 @@ public class WinSettingsActivity extends Activity {
 
     public void lambda$wire$6(View view) {
         if (!WinStore.delPoint(this, this.win)) {
-            Toast.makeText(this, Lang.t("至少保留 1 个触点", "Keep at least 1 point"), 0).show();
+            Toast.makeText(this, Lang.t("已经没有触点了", "No points left"), 0).show();
         } else {
             touchWindow();
             syncLabels();
@@ -404,25 +461,28 @@ public class WinSettingsActivity extends Activity {
 
     public void lambda$wire$7(CompoundButton compoundButton, boolean z) {
         this.eCount.setEnabled(!z);
-        if (!this.binding) {
-            apply();
+        if (this.binding) {
+            return;
         }
+        apply();
     }
 
     public void lambda$wire$8(View view) {
         if (this.binding) {
             return;
         }
-        this.c.dots = !this.c.dots;
+        WinCfg winCfg = this.c;
+        winCfg.dots = !winCfg.dots;
         apply();
     }
 
     public void lambda$wire$9(CompoundButton compoundButton, boolean z) {
         this.eHold.setEnabled(!z);
-        if (!this.binding) {
-            this.c.holdMs = z ? -1 : 100;
-            apply();
+        if (this.binding) {
+            return;
         }
+        this.c.holdMs = z ? -1 : 100;
+        apply();
     }
 
     public void lambda$wire$10(int i) {
@@ -436,12 +496,7 @@ public class WinSettingsActivity extends Activity {
     }
 
     private SeekBar.OnSeekBarChangeListener seek(final OnSeek onSeek) {
-        return new SeekBar.OnSeekBarChangeListener() { // from class: com.fx.relay.WinSettingsActivity.15
-            @Override // android.widget.SeekBar.OnSeekBarChangeListener
-            public void onProgressChanged(SeekBar seekBar, int i, boolean z) {
-                onSeek.on(i);
-            }
-
+        return new SeekBar.OnSeekBarChangeListener() { // from class: com.fx.relay.WinSettingsActivity.16
             @Override // android.widget.SeekBar.OnSeekBarChangeListener
             public void onStartTrackingTouch(SeekBar seekBar) {
             }
@@ -449,11 +504,16 @@ public class WinSettingsActivity extends Activity {
             @Override // android.widget.SeekBar.OnSeekBarChangeListener
             public void onStopTrackingTouch(SeekBar seekBar) {
             }
+
+            @Override // android.widget.SeekBar.OnSeekBarChangeListener
+            public void onProgressChanged(SeekBar seekBar, int i, boolean z) {
+                onSeek.on(i);
+            }
         };
     }
 
     private void numWatcher(EditText editText) {
-        editText.addTextChangedListener(new TextWatcher() { // from class: com.fx.relay.WinSettingsActivity.16
+        editText.addTextChangedListener(new TextWatcher() { // from class: com.fx.relay.WinSettingsActivity.17
             @Override // android.text.TextWatcher
             public void beforeTextChanged(CharSequence charSequence, int i, int i2, int i3) {
             }
@@ -464,9 +524,10 @@ public class WinSettingsActivity extends Activity {
 
             @Override // android.text.TextWatcher
             public void afterTextChanged(Editable editable) {
-                if (!WinSettingsActivity.this.binding) {
-                    WinSettingsActivity.this.apply();
+                if (WinSettingsActivity.this.binding) {
+                    return;
                 }
+                WinSettingsActivity.this.apply();
             }
         });
     }
@@ -475,7 +536,7 @@ public class WinSettingsActivity extends Activity {
         try {
             String strTrim = editText.getText().toString().trim();
             return strTrim.isEmpty() ? i : Integer.parseInt(strTrim);
-        } catch (Exception e) {
+        } catch (Exception unused) {
             return i;
         }
     }
@@ -489,7 +550,8 @@ public class WinSettingsActivity extends Activity {
         this.c.hPx = num(this.eH, 0);
         this.c.opacity = this.sOpacity.getProgress() + 10;
         this.c.radiusDp = this.sRadius.getProgress();
-        this.c.speed = parseFloat(this.eSpeed, this.c.speed);
+        WinCfg winCfg = this.c;
+        winCfg.speed = parseFloat(this.eSpeed, winCfg.speed);
         int iNum = this.cInf.isChecked() ? 0 : num(this.eCount, 0);
         if (this.c.action == 2) {
             this.c.recCount = iNum;
@@ -504,7 +566,8 @@ public class WinSettingsActivity extends Activity {
         touchWindow();
     }
 
-    private void touchWindow() {
+    /* JADX INFO: Access modifiers changed from: private */
+    public void touchWindow() {
         RelayService relayService = RelayService.inst;
         if (relayService != null) {
             relayService.onWinCfgChanged(this.win);
@@ -514,7 +577,6 @@ public class WinSettingsActivity extends Activity {
     @Override // android.app.Activity
     protected void onResume() {
         super.onResume();
-        LastScreen.remember(this, "settings:" + this.win);
     }
 
     @Override // android.app.Activity

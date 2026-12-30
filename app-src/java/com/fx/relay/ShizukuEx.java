@@ -5,7 +5,7 @@ import android.util.Log;
 import java.lang.reflect.Method;
 import rikka.shizuku.Shizuku;
 
-/* loaded from: classes.dex */
+/* Recovered from the v1.7 APK and cleaned for rebuilding. */
 public final class ShizukuEx {
     private static final String TAG = "fxrelay";
 
@@ -15,7 +15,7 @@ public final class ShizukuEx {
     public static boolean binderAlive() {
         try {
             return Shizuku.pingBinder();
-        } catch (Throwable th) {
+        } catch (Throwable unused) {
             return false;
         }
     }
@@ -23,7 +23,7 @@ public final class ShizukuEx {
     public static boolean granted() {
         try {
             return Shizuku.checkSelfPermission() == 0;
-        } catch (Throwable th) {
+        } catch (Throwable unused) {
             return false;
         }
     }
@@ -49,7 +49,7 @@ public final class ShizukuEx {
     public static String versionText() {
         try {
             return "v" + Shizuku.getVersion() + " uid=" + Shizuku.getUid();
-        } catch (Throwable th) {
+        } catch (Throwable unused) {
             return "—";
         }
     }

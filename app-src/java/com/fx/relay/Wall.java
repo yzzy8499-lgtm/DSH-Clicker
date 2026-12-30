@@ -6,17 +6,16 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
-import android.graphics.drawable.BitmapDrawable;
-import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -24,422 +23,524 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.Iterator;
 import java.util.List;
 import java.util.WeakHashMap;
 
-/**
- * 壁纸 + 深浅色。
- * 内置 4 张在 assets/wallpapers/（白天少女/夜晚少女/白天湖光/夜晚月湖），不可删；
- * 用户自添加图复制压缩到 files/wallpapers/，不限张数，可删，重启还在。
- * 深浅色逻辑：没手动选过壁纸时，切换深浅色自动换对应白天/夜晚内置图；
- * 手动选过（内置或自添加）后切换只换 UI 配色、不动壁纸；
- * 在壁纸选择里点「跟随深浅色自动」恢复自动。
- */
+/* Recovered from the v1.7 APK and cleaned for rebuilding. */
 public final class Wall {
-    private Wall() {}
-
     public static final int REQ_ADD = 4301;
+    private static Bitmap cacheBmp;
+    private static String cacheId;
     static final String[] BUILTIN_IDS = {"day_girl", "night_girl", "day_lake", "night_lake"};
+    static final String[] BUILTIN_FILES = {"wallpapers/bg_day_girl.jpg", "wallpapers/bg_night_girl.jpg", "wallpapers/bg_day_lake.jpg", "wallpapers/bg_night_lake.jpg"};
+    private static final WeakHashMap<View, Integer> origText = new WeakHashMap<>();
+    private static final WeakHashMap<View, Drawable> origBg = new WeakHashMap<>();
+
+    public interface Done {
+        void onDone();
+    }
+
+    private Wall() {
+    }
+
     static String[] builtinNames() {
-        return new String[]{Lang.t("白天·少女", "Day · Girl"), Lang.t("夜晚·少女", "Night · Girl"),
-                Lang.t("白天·湖光", "Day · Lake"), Lang.t("夜晚·月湖", "Night · Moon Lake")};
-    }
-    static final String[] BUILTIN_FILES = {
-            "wallpapers/bg_day_girl.jpg", "wallpapers/bg_night_girl.jpg",
-            "wallpapers/bg_day_lake.jpg", "wallpapers/bg_night_lake.jpg"};
-
-    private static SharedPreferences sp(Context c) { return Frost.sp(c); }
-    public static boolean dark(Context c) { return sp(c).getBoolean("dark", false); }
-    public static boolean manual(Context c) { return sp(c).getBoolean("wallManual", false); }
-    /** 当前壁纸 id：builtin:day_girl 等，或 file:<文件名>。 */
-    public static String currentId(Context c) {
-        String id = sp(c).getString("wallId", null);
-        if (id == null) id = dark(c) ? "builtin:night_girl" : "builtin:day_girl";
-        if (id.startsWith("file:") && !new File(userDir(c), id.substring(5)).exists()) {
-            id = dark(c) ? "builtin:night_girl" : "builtin:day_girl";
-        }
-        return id;
-    }
-    public static void setDark(Context c, boolean d) {
-        SharedPreferences.Editor e = sp(c).edit().putBoolean("dark", d);
-        if (!manual(c)) {
-            String id = currentId(c);
-            if (d && id.equals("builtin:day_girl")) e.putString("wallId", "builtin:night_girl");
-            else if (!d && id.equals("builtin:night_girl")) e.putString("wallId", "builtin:day_girl");
-            else if (d && id.equals("builtin:day_lake")) e.putString("wallId", "builtin:night_lake");
-            else if (!d && id.equals("builtin:night_lake")) e.putString("wallId", "builtin:day_lake");
-            else if (id.startsWith("file:")) e.putString("wallId", d ? "builtin:night_girl" : "builtin:day_girl");
-        }
-        e.apply();
-        cacheId = null;
-    }
-    public static void pick(Context c, String id) {
-        sp(c).edit().putString("wallId", id).putBoolean("wallManual", true).apply();
-        cacheId = null;
-    }
-    public static void autoFollow(Context c) {
-        sp(c).edit().putBoolean("wallManual", false)
-                .putString("wallId", dark(c) ? "builtin:night_girl" : "builtin:day_girl").apply();
-        cacheId = null;
+        return new String[]{Lang.t("白天·少女", "Day · Girl"), Lang.t("夜晚·少女", "Night · Girl"), Lang.t("白天·湖光", "Day · Lake"), Lang.t("夜晚·月湖", "Night · Moon Lake")};
     }
 
-    public static File userDir(Context c) {
-        File d = new File(c.getFilesDir(), "wallpapers");
-        if (!d.exists()) d.mkdirs();
-        return d;
+    private static SharedPreferences sp(Context context) {
+        return Frost.sp(context);
     }
-    public static List<File> userFiles(Context c) {
-        List<File> out = new ArrayList<File>();
-        File[] fs = userDir(c).listFiles();
-        if (fs != null) {
-            java.util.Arrays.sort(fs, new java.util.Comparator<File>() {
-                public int compare(File a, File b) {
-                    return Long.compare(a.lastModified(), b.lastModified());
+
+    public static boolean dark(Context context) {
+        return sp(context).getBoolean("dark", false);
+    }
+
+    public static boolean manual(Context context) {
+        return sp(context).getBoolean("wallManual", false);
+    }
+
+    public static String currentId(Context context) {
+        String string = sp(context).getString("wallId", null);
+        if (string == null) {
+            string = dark(context) ? "builtin:night_girl" : "builtin:day_girl";
+        }
+        if (!string.startsWith("file:") || new File(userDir(context), string.substring(5)).exists()) {
+            return string;
+        }
+        return dark(context) ? "builtin:night_girl" : "builtin:day_girl";
+    }
+
+    public static void setDark(Context context, boolean z) {
+        SharedPreferences.Editor editorPutBoolean = sp(context).edit().putBoolean("dark", z);
+        if (!manual(context)) {
+            String strCurrentId = currentId(context);
+            if (z && strCurrentId.equals("builtin:day_girl")) {
+                editorPutBoolean.putString("wallId", "builtin:night_girl");
+            } else if (!z && strCurrentId.equals("builtin:night_girl")) {
+                editorPutBoolean.putString("wallId", "builtin:day_girl");
+            } else if (z && strCurrentId.equals("builtin:day_lake")) {
+                editorPutBoolean.putString("wallId", "builtin:night_lake");
+            } else if (!z && strCurrentId.equals("builtin:night_lake")) {
+                editorPutBoolean.putString("wallId", "builtin:day_lake");
+            } else if (strCurrentId.startsWith("file:")) {
+                editorPutBoolean.putString("wallId", z ? "builtin:night_girl" : "builtin:day_girl");
+            }
+        }
+        editorPutBoolean.apply();
+        cacheId = null;
+    }
+
+    public static void pick(Context context, String str) {
+        sp(context).edit().putString("wallId", str).putBoolean("wallManual", true).apply();
+        cacheId = null;
+    }
+
+    public static void autoFollow(Context context) {
+        sp(context).edit().putBoolean("wallManual", false).putString("wallId", dark(context) ? "builtin:night_girl" : "builtin:day_girl").apply();
+        cacheId = null;
+    }
+
+    public static File userDir(Context context) {
+        File file = new File(context.getFilesDir(), "wallpapers");
+        if (!file.exists()) {
+            file.mkdirs();
+        }
+        return file;
+    }
+
+    public static List<File> userFiles(Context context) {
+        ArrayList arrayList = new ArrayList();
+        File[] fileArrListFiles = userDir(context).listFiles();
+        if (fileArrListFiles != null) {
+            Arrays.sort(fileArrListFiles, new Comparator<File>() { // from class: com.fx.relay.Wall.1
+                @Override // java.util.Comparator
+                public int compare(File file, File file2) {
+                    return Long.compare(file.lastModified(), file2.lastModified());
                 }
             });
-            for (File f : fs) if (f.isFile() && f.getName().endsWith(".jpg")) out.add(f);
+            for (File file : fileArrListFiles) {
+                if (file.isFile() && file.getName().endsWith(".jpg")) {
+                    arrayList.add(file);
+                }
+            }
         }
-        return out;
+        return arrayList;
     }
 
-    private static String cacheId;
-    private static Bitmap cacheBmp;
-
-    public static Bitmap bitmap(Context c, String id, int maxW) {
+    public static Bitmap bitmap(Context context, String str, int i) {
         try {
-            BitmapFactory.Options o = new BitmapFactory.Options();
-            o.inJustDecodeBounds = true;
-            InputStream in = open(c, id);
-            if (in == null) return null;
-            BitmapFactory.decodeStream(in, null, o);
-            in.close();
-            int sample = 1;
-            while (o.outWidth / (sample * 2) >= maxW) sample *= 2;
-            BitmapFactory.Options o2 = new BitmapFactory.Options();
-            o2.inSampleSize = sample;
-            in = open(c, id);
-            Bitmap b = BitmapFactory.decodeStream(in, null, o2);
-            in.close();
-            return b;
-        } catch (Throwable t) { return null; }
-    }
-    private static InputStream open(Context c, String id) throws Exception {
-        if (id.startsWith("builtin:")) {
-            String key = id.substring(8);
-            for (int i = 0; i < BUILTIN_IDS.length; i++)
-                if (BUILTIN_IDS[i].equals(key)) return c.getAssets().open(BUILTIN_FILES[i]);
-            return c.getAssets().open(BUILTIN_FILES[0]);
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            int i2 = 1;
+            options.inJustDecodeBounds = true;
+            InputStream inputStreamOpen = open(context, str);
+            if (inputStreamOpen == null) {
+                return null;
+            }
+            BitmapFactory.decodeStream(inputStreamOpen, null, options);
+            inputStreamOpen.close();
+            while (true) {
+                int i3 = i2 * 2;
+                if (options.outWidth / i3 < i) {
+                    BitmapFactory.Options options2 = new BitmapFactory.Options();
+                    options2.inSampleSize = i2;
+                    InputStream inputStreamOpen2 = open(context, str);
+                    Bitmap bitmapDecodeStream = BitmapFactory.decodeStream(inputStreamOpen2, null, options2);
+                    inputStreamOpen2.close();
+                    return bitmapDecodeStream;
+                }
+                i2 = i3;
+            }
+        } catch (Throwable unused) {
+            return null;
         }
-        return new java.io.FileInputStream(new File(userDir(c), id.substring(5)));
-    }
-    private static Bitmap currentBitmap(Context c) {
-        String id = currentId(c);
-        if (id.equals(cacheId) && cacheBmp != null && !cacheBmp.isRecycled()) return cacheBmp;
-        Bitmap b = bitmap(c, id, 720);
-        if (b != null) { cacheId = id; cacheBmp = b; }
-        return b;
     }
 
-    // ---------- 页面背景 + 深浅色配色 ----------
-    private static final WeakHashMap<View, Integer> origText = new WeakHashMap<View, Integer>();
-    private static final WeakHashMap<View, Drawable> origBg = new WeakHashMap<View, Drawable>();
+    private static InputStream open(Context context, String str) throws Exception {
+        if (str.startsWith("builtin:")) {
+            String strSubstring = str.substring(8);
+            int i = 0;
+            while (true) {
+                String[] strArr = BUILTIN_IDS;
+                if (i < strArr.length) {
+                    if (strArr[i].equals(strSubstring)) {
+                        return context.getAssets().open(BUILTIN_FILES[i]);
+                    }
+                    i++;
+                } else {
+                    return context.getAssets().open(BUILTIN_FILES[0]);
+                }
+            }
+        } else {
+            return new FileInputStream(new File(userDir(context), str.substring(5)));
+        }
+    }
 
-    public static void apply(final Activity a) {
+    private static Bitmap currentBitmap(Context context) {
+        Bitmap bitmap;
+        String strCurrentId = currentId(context);
+        if (strCurrentId.equals(cacheId) && (bitmap = cacheBmp) != null && !bitmap.isRecycled()) {
+            return cacheBmp;
+        }
+        Bitmap bitmap2 = bitmap(context, strCurrentId, 720);
+        if (bitmap2 != null) {
+            cacheId = strCurrentId;
+            cacheBmp = bitmap2;
+        }
+        return bitmap2;
+    }
+
+    public static void apply(Activity activity) {
+        int iArgb;
         try {
-            ViewGroup content = (ViewGroup) a.findViewById(android.R.id.content);
-            if (content == null) return;
-            boolean d = dark(a);
-            ImageView bg = null;
-            View tint = null;
-            for (int i = 0; i < content.getChildCount(); i++) {
-                Object tag = content.getChildAt(i).getTag();
-                if ("fxwall-bg".equals(tag)) bg = (ImageView) content.getChildAt(i);
-                if ("fxwall-tint".equals(tag)) tint = content.getChildAt(i);
+            ViewGroup viewGroup = (ViewGroup) activity.findViewById(android.R.id.content);
+            if (viewGroup == null) {
+                return;
             }
-            if (bg == null) {
-                bg = new ImageView(a);
-                bg.setTag("fxwall-bg");
-                bg.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                content.addView(bg, 0, new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-                tint = new View(a);
-                tint.setTag("fxwall-tint");
-                content.addView(tint, 1, new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            boolean zDark = dark(activity);
+            ImageView imageView = null;
+            View view = null;
+            for (int i = 0; i < viewGroup.getChildCount(); i++) {
+                Object tag = viewGroup.getChildAt(i).getTag();
+                if ("fxwall-bg".equals(tag)) {
+                    imageView = (ImageView) viewGroup.getChildAt(i);
+                }
+                if ("fxwall-tint".equals(tag)) {
+                    view = viewGroup.getChildAt(i);
+                }
             }
-            Bitmap bmp = currentBitmap(a);
-            if (bmp != null) bg.setImageBitmap(bmp);
-            bg.setBackgroundColor(d ? 0xFF10182B : 0xFFEDF2F7);
-            int f = Frost.frost(a);
-            // 磨砂层：浅色压奶白、深色压深蓝，程度跟磨砂设置走，背景图始终铺满不露黑块
-            int alpha = 30 + (int) (f * 1.1f); // 30..140
-            tint.setBackgroundColor(d ? Color.argb(alpha, 8, 12, 24)
-                    : Color.argb(alpha, 255, 252, 247));
-            a.getWindow().setStatusBarColor(d ? 0xFF0B1120 : 0xFF101418);
-            a.getWindow().setNavigationBarColor(d ? 0xFF0B1120 : 0xFF101418);
-            // 内容层透明，让壁纸透出来
-            for (int i = 0; i < content.getChildCount(); i++) {
-                View child = content.getChildAt(i);
-                Object tag = child.getTag();
-                if ("fxwall-bg".equals(tag) || "fxwall-tint".equals(tag)) continue;
-                child.setBackgroundColor(Color.TRANSPARENT);
-                themeTree(a, child, d);
+            if (imageView == null) {
+                imageView = new ImageView(activity);
+                imageView.setTag("fxwall-bg");
+                imageView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                viewGroup.addView(imageView, 0, new FrameLayout.LayoutParams(-1, -1));
+                view = new View(activity);
+                view.setTag("fxwall-tint");
+                viewGroup.addView(view, 1, new FrameLayout.LayoutParams(-1, -1));
             }
-        } catch (Throwable ignored) {}
-    }
-
-    private static double lum(int color) {
-        return (0.299 * Color.red(color) + 0.587 * Color.green(color)
-                + 0.114 * Color.blue(color)) / 255.0;
-    }
-
-    private static void themeTree(Context c, View v, boolean d) {
-        if (v instanceof TextView) {
-            TextView tv = (TextView) v;
-            Integer orig = origText.get(tv);
-            if (orig == null) {
-                orig = tv.getCurrentTextColor();
-                origText.put(tv, orig);
+            Bitmap bitmapCurrentBitmap = currentBitmap(activity);
+            if (bitmapCurrentBitmap != null) {
+                imageView.setImageBitmap(bitmapCurrentBitmap);
             }
-            if (!d) tv.setTextColor(orig);
-            else {
-                double l = lum(orig);
-                if (l < 0.30) tv.setTextColor(0xFFF5F7FA);
-                else if (l < 0.65) tv.setTextColor(0xFFC7D0DB);
-                else tv.setTextColor(orig);
-            }
-        }
-        Drawable bgd = v.getBackground();
-        if (bgd instanceof GradientDrawable) {
-            Drawable orig = origBg.get(v);
-            if (orig == null && bgd != null) { orig = bgd; origBg.put(v, orig); }
-            if (!d) {
-                if (orig != null) v.setBackground(orig);
+            imageView.setBackgroundColor(zDark ? -15722453 : -1182985);
+            int iFrost = ((int) (Frost.frost(activity) * 1.1f)) + 30;
+            if (zDark) {
+                iArgb = Color.argb(iFrost, 8, 12, 24);
             } else {
+                iArgb = Color.argb(iFrost, 255, 252, 247);
+            }
+            view.setBackgroundColor(iArgb);
+            int i2 = -16051936;
+            activity.getWindow().setStatusBarColor(zDark ? -16051936 : -15723496);
+            Window window = activity.getWindow();
+            if (!zDark) {
+                i2 = -15723496;
+            }
+            window.setNavigationBarColor(i2);
+            for (int i3 = 0; i3 < viewGroup.getChildCount(); i3++) {
+                View childAt = viewGroup.getChildAt(i3);
+                Object tag2 = childAt.getTag();
+                if (!"fxwall-bg".equals(tag2) && !"fxwall-tint".equals(tag2)) {
+                    childAt.setBackgroundColor(0);
+                    themeTree(activity, childAt, zDark);
+                }
+            }
+        } catch (Throwable unused) {
+        }
+    }
+
+    private static double lum(int i) {
+        return (((((double) Color.red(i)) * 0.299d) + (((double) Color.green(i)) * 0.587d)) + (((double) Color.blue(i)) * 0.114d)) / 255.0d;
+    }
+
+    private static void themeTree(Context context, View view, boolean z) {
+        if (view instanceof TextView) {
+            TextView textView = (TextView) view;
+            WeakHashMap<View, Integer> weakHashMap = origText;
+            Integer numValueOf = weakHashMap.get(textView);
+            if (numValueOf == null) {
+                numValueOf = Integer.valueOf(textView.getCurrentTextColor());
+                weakHashMap.put(textView, numValueOf);
+            }
+            if (!z) {
+                textView.setTextColor(numValueOf.intValue());
+            } else {
+                double dLum = lum(numValueOf.intValue());
+                if (dLum < 0.3d) {
+                    textView.setTextColor(-657414);
+                } else if (dLum < 0.65d) {
+                    textView.setTextColor(-3682085);
+                } else {
+                    textView.setTextColor(numValueOf.intValue());
+                }
+            }
+        }
+        Drawable background = view.getBackground();
+        if (background instanceof GradientDrawable) {
+            WeakHashMap<View, Drawable> weakHashMap2 = origBg;
+            Drawable drawable = weakHashMap2.get(view);
+            if (drawable != null || background == null) {
+                background = drawable;
+            } else {
+                weakHashMap2.put(view, background);
+            }
+            if (z) {
                 try {
-                    android.content.res.ColorStateList csl = ((GradientDrawable) orig).getColor();
-                    if (csl != null) {
-                        int col = csl.getDefaultColor();
-                        int alpha = Color.alpha(col);
-                        if (alpha > 200 && lum(col) > 0.82) {
-                            v.setBackground(Frost.cardBg(c, 14));
-                        } else if (alpha < 120 && lum(col) < 0.3) {
-                            GradientDrawable g = Frost.solidBg(0x33FFFFFF, 14, c);
-                            v.setBackground(g);
+                    ColorStateList color = ((GradientDrawable) background).getColor();
+                    if (color != null) {
+                        int defaultColor = color.getDefaultColor();
+                        int iAlpha = Color.alpha(defaultColor);
+                        if (iAlpha > 200 && lum(defaultColor) > 0.82d) {
+                            view.setBackground(Frost.cardBg(context, 14.0f));
+                        } else if (iAlpha < 120 && lum(defaultColor) < 0.3d) {
+                            view.setBackground(Frost.solidBg(872415231, 14.0f, context));
                         }
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable unused) {
+                }
+            } else if (background != null) {
+                view.setBackground(background);
             }
         }
-        if (v instanceof ViewGroup) {
-            ViewGroup g = (ViewGroup) v;
-            for (int i = 0; i < g.getChildCount(); i++) themeTree(c, g.getChildAt(i), d);
+        if (view instanceof ViewGroup) {
+            ViewGroup viewGroup = (ViewGroup) view;
+            for (int i = 0; i < viewGroup.getChildCount(); i++) {
+                themeTree(context, viewGroup.getChildAt(i), z);
+            }
         }
     }
 
-    // ---------- 壁纸选择（网格 + 添加多选 + 删除角标） ----------
-    public interface Done { void onDone(); }
-
-    public static void showPicker(final Activity a, final Done done) {
-        Lang.en(a);
-        ScrollView sv = new ScrollView(a);
-        LinearLayout root = new LinearLayout(a);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(Env.dp(a, 16), Env.dp(a, 12), Env.dp(a, 16), Env.dp(a, 12));
-        sv.addView(root);
-
-        TextView auto = new TextView(a);
-        auto.setText((manual(a) ? "○ " : "● ") + Lang.t("跟随深浅色自动（白天/夜晚少女图）", "Follow light/dark automatically (day/night girl)"));
-        auto.setTextSize(14);
-        auto.setPadding(Env.dp(a, 12), Env.dp(a, 12), Env.dp(a, 12), Env.dp(a, 12));
-        auto.setBackground(Frost.cardBg(a, 16));
-        root.addView(auto);
-
-        LinearLayout grid = new LinearLayout(a);
-        grid.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        glp.topMargin = Env.dp(a, 12);
-        grid.setLayoutParams(glp);
-        root.addView(grid);
-
-        TextView add = new TextView(a);
-        add.setText(Lang.t("＋ 添加图片（可多选，不限张数）", "＋ Add images (multi-select, no limit)"));
-        add.setTextSize(15);
-        add.setGravity(Gravity.CENTER);
-        add.setTextColor(0xFFFFFFFF);
-        add.setBackground(Frost.solidBg(0xFF2563EB, 18, a));
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Env.dp(a, 50));
-        alp.topMargin = Env.dp(a, 12);
-        add.setLayoutParams(alp);
-        root.addView(add);
-
-        final AlertDialog dlg = new AlertDialog.Builder(a)
-                .setTitle(Lang.t("更换壁纸", "Change wallpaper"))
-                .setView(sv)
-                .setNegativeButton(Lang.t("关闭", "Close"), null)
-                .create();
-
-        auto.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                autoFollow(a); apply(a); dlg.dismiss();
-                Toast.makeText(a, Lang.t("已跟随深浅色自动", "Now following light/dark automatically"), Toast.LENGTH_SHORT).show();
-                if (done != null) done.onDone();
-            }
-        });
-        add.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                try {
-                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                    i.addCategory(Intent.CATEGORY_OPENABLE);
-                    i.setType("image/*");
-                    i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-                    a.startActivityForResult(i, REQ_ADD);
-                    dlg.dismiss();
-                } catch (Throwable t) {
-                    Toast.makeText(a, Lang.t("打不开相册", "Can't open the gallery"), Toast.LENGTH_SHORT).show();
+    public static void showPicker(final Activity activity, final Done done) {
+        String str;
+        int size;
+        Lang.en(activity);
+        ScrollView scrollView = new ScrollView(activity);
+        LinearLayout linearLayout = new LinearLayout(activity);
+        linearLayout.setOrientation(1);
+        linearLayout.setPadding(Env.dp(activity, 16.0f), Env.dp(activity, 12.0f), Env.dp(activity, 16.0f), Env.dp(activity, 12.0f));
+        scrollView.addView(linearLayout);
+        TextView textView = new TextView(activity);
+        StringBuilder sb = new StringBuilder();
+        sb.append(manual(activity) ? "○ " : "● ");
+        sb.append(Lang.t("跟随深浅色自动（白天/夜晚少女图）", "Follow light/dark automatically (day/night girl)"));
+        textView.setText(sb.toString());
+        textView.setTextSize(14.0f);
+        textView.setPadding(Env.dp(activity, 12.0f), Env.dp(activity, 12.0f), Env.dp(activity, 12.0f), Env.dp(activity, 12.0f));
+        textView.setBackground(Frost.cardBg(activity, 16.0f));
+        linearLayout.addView(textView);
+        LinearLayout linearLayout2 = new LinearLayout(activity);
+        linearLayout2.setOrientation(1);
+        LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(-1, -2);
+        layoutParams.topMargin = Env.dp(activity, 12.0f);
+        linearLayout2.setLayoutParams(layoutParams);
+        linearLayout.addView(linearLayout2);
+        TextView textView2 = new TextView(activity);
+        textView2.setText(Lang.t("＋ 添加图片（可多选，不限张数）", "＋ Add images (multi-select, no limit)"));
+        textView2.setTextSize(15.0f);
+        textView2.setGravity(17);
+        textView2.setTextColor(-1);
+        textView2.setBackground(Frost.solidBg(-14326805, 18.0f, activity));
+        LinearLayout.LayoutParams layoutParams2 = new LinearLayout.LayoutParams(-1, Env.dp(activity, 50.0f));
+        layoutParams2.topMargin = Env.dp(activity, 12.0f);
+        textView2.setLayoutParams(layoutParams2);
+        linearLayout.addView(textView2);
+        final AlertDialog alertDialogCreate = new AlertDialog.Builder(activity).setTitle(Lang.t("更换壁纸", "Change wallpaper")).setView(scrollView).setNegativeButton(Lang.t("关闭", "Close"), (DialogInterface.OnClickListener) null).create();
+        textView.setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.Wall.2
+            @Override // android.view.View.OnClickListener
+            public void onClick(View view) {
+                Wall.autoFollow(activity);
+                Wall.apply(activity);
+                alertDialogCreate.dismiss();
+                Toast.makeText(activity, Lang.t("已跟随深浅色自动", "Now following light/dark automatically"), 0).show();
+                Done done2 = done;
+                if (done2 != null) {
+                    done2.onDone();
                 }
             }
         });
-
-        // 收集全部壁纸：内置4 + 自添加
-        final List<String> ids = new ArrayList<String>();
-        final List<String> names = new ArrayList<String>();
-        for (int i = 0; i < BUILTIN_IDS.length; i++) {
-            ids.add("builtin:" + BUILTIN_IDS[i]); names.add(builtinNames()[i]);
-        }
-        for (File f : userFiles(a)) { ids.add("file:" + f.getName()); names.add(Lang.t("我的图片", "My image")); }
-
-        String cur = currentId(a);
-        LinearLayout row = null;
-        for (int i = 0; i < ids.size(); i++) {
-            if (i % 3 == 0) {
-                row = new LinearLayout(a);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                grid.addView(row);
+        textView2.setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.Wall.3
+            @Override // android.view.View.OnClickListener
+            public void onClick(View view) {
+                try {
+                    Intent intent = new Intent("android.intent.action.OPEN_DOCUMENT");
+                    intent.addCategory("android.intent.category.OPENABLE");
+                    intent.setType("image/*");
+                    intent.putExtra("android.intent.extra.ALLOW_MULTIPLE", true);
+                    activity.startActivityForResult(intent, Wall.REQ_ADD);
+                    alertDialogCreate.dismiss();
+                } catch (Throwable unused) {
+                    Toast.makeText(activity, Lang.t("打不开相册", "Can't open the gallery"), 0).show();
+                }
             }
-            final String id = ids.get(i);
-            final boolean isUser = id.startsWith("file:");
-            FrameLayout cell = new FrameLayout(a);
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, Env.dp(a, 150), 1f);
-            clp.setMargins(Env.dp(a, 4), Env.dp(a, 4), Env.dp(a, 4), Env.dp(a, 4));
-            cell.setLayoutParams(clp);
-
-            ImageView iv = new ImageView(a);
-            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            Bitmap thumb = bitmap(a, id, 240);
-            if (thumb != null) iv.setImageBitmap(thumb);
-            iv.setBackground(Frost.solidBg(dark(a) ? 0xFF1B2436 : 0xFFE8EDF3, 16, a));
-            cell.addView(iv, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-            TextView label = new TextView(a);
-            label.setText((id.equals(cur) && manual(a) ? "✓ " : "") + names.get(i));
-            label.setTextSize(11);
-            label.setTextColor(0xFFFFFFFF);
-            label.setGravity(Gravity.CENTER);
-            label.setBackgroundColor(0x66000000);
-            label.setPadding(0, Env.dp(a, 3), 0, Env.dp(a, 3));
-            FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            llp.gravity = Gravity.BOTTOM;
-            cell.addView(label, llp);
-
-            if (isUser) {
-                // 删除角标：右上角红圆圈 + 白色横杠（禁止牌样式）
-                TextView del = new TextView(a);
-                del.setText("━");
-                del.setTextSize(13);
-                del.setTextColor(0xFFFFFFFF);
-                del.setGravity(Gravity.CENTER);
-                GradientDrawable circle = new GradientDrawable();
-                circle.setShape(GradientDrawable.OVAL);
-                circle.setColor(0xFFE5484D);
-                circle.setStroke(Env.dp(a, 2), 0xFFFFFFFF);
-                del.setBackground(circle);
-                FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(
-                        Env.dp(a, 28), Env.dp(a, 28));
-                dlp.gravity = Gravity.TOP | Gravity.END;
-                dlp.setMargins(0, Env.dp(a, 4), Env.dp(a, 4), 0);
-                cell.addView(del, dlp);
-                del.setOnClickListener(new View.OnClickListener() {
-                    public void onClick(View v) {
-                        new AlertDialog.Builder(a)
-                                .setTitle(Lang.t("删除这张壁纸？", "Delete this wallpaper?"))
-                                .setMessage(Lang.t("只删你自己添加的这张，内置图不受影响", "Only deletes this image you added; built-ins are not affected"))
-                                .setPositiveButton(Lang.t("删除", "Delete"), new DialogInterface.OnClickListener() {
-                                    public void onClick(DialogInterface dd, int w) {
-                                        File f = new File(userDir(a), id.substring(5));
-                                        boolean wasCurrent = id.equals(currentId(a));
-                                        f.delete();
-                                        if (wasCurrent) autoFollow(a);
-                                        cacheId = null;
-                                        apply(a);
-                                        dlg.dismiss();
-                                        Toast.makeText(a, Lang.t("已删除", "Deleted"), Toast.LENGTH_SHORT).show();
-                                        showPicker(a, done);
-                                    }
-                                })
-                                .setNegativeButton(Lang.t("取消", "Cancel"), null)
-                                .show();
+        });
+        ArrayList arrayList = new ArrayList();
+        ArrayList arrayList2 = new ArrayList();
+        int i = 0;
+        int i2 = 0;
+        while (true) {
+            String[] strArr = BUILTIN_IDS;
+            if (i2 >= strArr.length) {
+                break;
+            }
+            arrayList.add("builtin:" + strArr[i2]);
+            arrayList2.add(builtinNames()[i2]);
+            i2++;
+        }
+        Iterator<File> it = userFiles(activity).iterator();
+        while (true) {
+            str = "file:";
+            if (!it.hasNext()) {
+                break;
+            }
+            arrayList.add("file:" + it.next().getName());
+            arrayList2.add(Lang.t("我的图片", "My image"));
+        }
+        String strCurrentId = currentId(activity);
+        int i3 = 0;
+        LinearLayout linearLayout3 = null;
+        while (i3 < arrayList.size()) {
+            LinearLayout linearLayout4 = linearLayout3;
+            if (i3 % 3 == 0) {
+                LinearLayout linearLayout5 = new LinearLayout(activity);
+                linearLayout5.setOrientation(i);
+                linearLayout2.addView(linearLayout5);
+                linearLayout4 = linearLayout5;
+            }
+            final String str2 = (String) arrayList.get(i3);
+            boolean zStartsWith = str2.startsWith(str);
+            FrameLayout frameLayout = new FrameLayout(activity);
+            LinearLayout.LayoutParams layoutParams3 = new LinearLayout.LayoutParams(i, Env.dp(activity, 150.0f), 1.0f);
+            LinearLayout linearLayout6 = linearLayout2;
+            String str3 = str;
+            layoutParams3.setMargins(Env.dp(activity, 4.0f), Env.dp(activity, 4.0f), Env.dp(activity, 4.0f), Env.dp(activity, 4.0f));
+            frameLayout.setLayoutParams(layoutParams3);
+            ImageView imageView = new ImageView(activity);
+            imageView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            Bitmap bitmap = bitmap(activity, str2, 240);
+            if (bitmap != null) {
+                imageView.setImageBitmap(bitmap);
+            }
+            imageView.setBackground(Frost.solidBg(dark(activity) ? -14998474 : -1511949, 16.0f, activity));
+            frameLayout.addView(imageView, new FrameLayout.LayoutParams(-1, -1));
+            TextView textView3 = new TextView(activity);
+            StringBuilder sb2 = new StringBuilder();
+            sb2.append((str2.equals(strCurrentId) && manual(activity)) ? "✓ " : "");
+            sb2.append((String) arrayList2.get(i3));
+            textView3.setText(sb2.toString());
+            textView3.setTextSize(11.0f);
+            textView3.setTextColor(-1);
+            textView3.setGravity(17);
+            textView3.setBackgroundColor(1711276032);
+            textView3.setPadding(0, Env.dp(activity, 3.0f), 0, Env.dp(activity, 3.0f));
+            FrameLayout.LayoutParams layoutParams4 = new FrameLayout.LayoutParams(-1, -2);
+            layoutParams4.gravity = 80;
+            frameLayout.addView(textView3, layoutParams4);
+            if (zStartsWith) {
+                TextView textView4 = new TextView(activity);
+                textView4.setText("━");
+                textView4.setTextSize(13.0f);
+                textView4.setTextColor(-1);
+                textView4.setGravity(17);
+                GradientDrawable gradientDrawable = new GradientDrawable();
+                gradientDrawable.setShape(1);
+                gradientDrawable.setColor(-1750963);
+                gradientDrawable.setStroke(Env.dp(activity, 2.0f), -1);
+                textView4.setBackground(gradientDrawable);
+                FrameLayout.LayoutParams layoutParams5 = new FrameLayout.LayoutParams(Env.dp(activity, 28.0f), Env.dp(activity, 28.0f));
+                layoutParams5.gravity = 8388661;
+                layoutParams5.setMargins(0, Env.dp(activity, 4.0f), Env.dp(activity, 4.0f), 0);
+                frameLayout.addView(textView4, layoutParams5);
+                textView4.setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.Wall.4
+                    @Override // android.view.View.OnClickListener
+                    public void onClick(View view) {
+                        new AlertDialog.Builder(activity).setTitle(Lang.t("删除这张壁纸？", "Delete this wallpaper?")).setMessage(Lang.t("只删你自己添加的这张，内置图不受影响", "Only deletes this image you added; built-ins are not affected")).setPositiveButton(Lang.t("删除", "Delete"), new DialogInterface.OnClickListener() { // from class: com.fx.relay.Wall.4.1
+                            @Override // android.content.DialogInterface.OnClickListener
+                            public void onClick(DialogInterface dialogInterface, int i4) {
+                                File file = new File(Wall.userDir(activity), str2.substring(5));
+                                boolean zEquals = str2.equals(Wall.currentId(activity));
+                                file.delete();
+                                if (zEquals) {
+                                    Wall.autoFollow(activity);
+                                }
+                                String unused = Wall.cacheId = null;
+                                Wall.apply(activity);
+                                alertDialogCreate.dismiss();
+                                Toast.makeText(activity, Lang.t("已删除", "Deleted"), 0).show();
+                                Wall.showPicker(activity, done);
+                            }
+                        }).setNegativeButton(Lang.t("取消", "Cancel"), (DialogInterface.OnClickListener) null).show();
                     }
                 });
             }
-            cell.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    pick(a, id); apply(a); dlg.dismiss();
-                    Toast.makeText(a, Lang.t("壁纸已更换", "Wallpaper changed"), Toast.LENGTH_SHORT).show();
-                    if (done != null) done.onDone();
+            frameLayout.setOnClickListener(new View.OnClickListener() { // from class: com.fx.relay.Wall.5
+                @Override // android.view.View.OnClickListener
+                public void onClick(View view) {
+                    Wall.pick(activity, str2);
+                    Wall.apply(activity);
+                    alertDialogCreate.dismiss();
+                    Toast.makeText(activity, Lang.t("壁纸已更换", "Wallpaper changed"), 0).show();
+                    Done done2 = done;
+                    if (done2 != null) {
+                        done2.onDone();
+                    }
                 }
             });
-            row.addView(cell);
+            linearLayout4.addView(frameLayout);
+            i3++;
+            linearLayout2 = linearLayout6;
+            str = str3;
+            i = 0;
+            linearLayout3 = linearLayout4;
         }
-        // 补齐最后一行空格，保持三列等宽
-        if (row != null) {
-            int rem = ids.size() % 3;
-            if (rem != 0) for (int i = rem; i < 3; i++) {
-                View spacer = new View(a);
-                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, Env.dp(a, 150), 1f);
-                slp.setMargins(Env.dp(a, 4), Env.dp(a, 4), Env.dp(a, 4), Env.dp(a, 4));
-                spacer.setLayoutParams(slp);
-                row.addView(spacer);
+        if (linearLayout3 != null && (size = arrayList.size() % 3) != 0) {
+            for (size = arrayList.size() % 3; size < 3; size++) {
+                View view = new View(activity);
+                LinearLayout.LayoutParams layoutParams6 = new LinearLayout.LayoutParams(0, Env.dp(activity, 150.0f), 1.0f);
+                layoutParams6.setMargins(Env.dp(activity, 4.0f), Env.dp(activity, 4.0f), Env.dp(activity, 4.0f), Env.dp(activity, 4.0f));
+                view.setLayoutParams(layoutParams6);
+                linearLayout3.addView(view);
             }
         }
-        dlg.show();
+        alertDialogCreate.show();
     }
 
-    /** 处理相册多选结果：逐张复制压缩存入，返回成功张数。 */
-    public static int handleAddResult(final Activity a, Intent data) {
-        if (data == null) return 0;
-        final List<Uri> uris = new ArrayList<Uri>();
-        if (data.getClipData() != null) {
-            for (int i = 0; i < data.getClipData().getItemCount(); i++)
-                uris.add(data.getClipData().getItemAt(i).getUri());
-        } else if (data.getData() != null) uris.add(data.getData());
-        int ok = 0;
-        for (Uri uri : uris) {
-            try {
-                InputStream in = a.getContentResolver().openInputStream(uri);
-                Bitmap bmp = BitmapFactory.decodeStream(in);
-                in.close();
-                if (bmp == null) continue;
-                // 压缩到宽720以内再存，省空间
-                if (bmp.getWidth() > 720) {
-                    int h = Math.round(bmp.getHeight() * 720f / bmp.getWidth());
-                    bmp = Bitmap.createScaledBitmap(bmp, 720, h, true);
-                }
-                File out = new File(userDir(a),
-                        "user_" + System.currentTimeMillis() + "_" + ok + ".jpg");
-                FileOutputStream fos = new FileOutputStream(out);
-                bmp.compress(Bitmap.CompressFormat.JPEG, 85, fos);
-                fos.close();
-                ok++;
-            } catch (Throwable ignored) {}
+    public static int handleAddResult(Activity activity, Intent intent) {
+        int i = 0;
+        if (intent == null) {
+            return 0;
         }
-        return ok;
+        ArrayList arrayList = new ArrayList();
+        if (intent.getClipData() != null) {
+            for (int i2 = 0; i2 < intent.getClipData().getItemCount(); i2++) {
+                arrayList.add(intent.getClipData().getItemAt(i2).getUri());
+            }
+        } else if (intent.getData() != null) {
+            arrayList.add(intent.getData());
+        }
+        Iterator it = arrayList.iterator();
+        while (it.hasNext()) {
+            try {
+                InputStream inputStreamOpenInputStream = activity.getContentResolver().openInputStream((Uri) it.next());
+                Bitmap bitmapDecodeStream = BitmapFactory.decodeStream(inputStreamOpenInputStream);
+                inputStreamOpenInputStream.close();
+                if (bitmapDecodeStream != null) {
+                    if (bitmapDecodeStream.getWidth() > 720) {
+                        bitmapDecodeStream = Bitmap.createScaledBitmap(bitmapDecodeStream, 720, Math.round((bitmapDecodeStream.getHeight() * 720.0f) / bitmapDecodeStream.getWidth()), true);
+                    }
+                    FileOutputStream fileOutputStream = new FileOutputStream(new File(userDir(activity), "user_" + System.currentTimeMillis() + "_" + i + ".jpg"));
+                    bitmapDecodeStream.compress(Bitmap.CompressFormat.JPEG, 85, fileOutputStream);
+                    fileOutputStream.close();
+                    i++;
+                }
+            } catch (Throwable unused) {
+            }
+        }
+        return i;
     }
 }

@@ -328,15 +328,6 @@
                 android:textSize="16sp"
                 android:textColor="#ff101418"
                 android:gravity="center"
-                android:id="@+id/sAdd"
-                android:background="@drawable/bg_opt"
-                android:layout_width="56dp"
-                android:layout_height="40dp"
-                android:text="＋"/>
-            <TextView
-                android:textSize="16sp"
-                android:textColor="#ff101418"
-                android:gravity="center"
                 android:id="@+id/sDel"
                 android:background="@drawable/bg_opt"
                 android:layout_width="56dp"
@@ -362,6 +353,60 @@
                 android:layout_height="wrap_content"
                 android:text="1 个"
                 android:layout_marginStart="8dp"/>
+        </LinearLayout>
+        <LinearLayout
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:id="@+id/sAddTapRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp">
+            <TextView
+                android:textSize="13sp"
+                android:textColor="#ff5a6472"
+                android:id="@+id/sAddTapLabel"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:text="--点击"
+                android:layout_weight="1"
+                android:layout_marginStart="24dp"/>
+            <TextView
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:textColor="#ffffffff"
+                android:gravity="center"
+                android:id="@+id/sAddTap"
+                android:background="@drawable/bg_primary"
+                android:layout_width="72dp"
+                android:layout_height="36dp"
+                android:text="添加"/>
+        </LinearLayout>
+        <LinearLayout
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:id="@+id/sAddSwipeRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp">
+            <TextView
+                android:textSize="13sp"
+                android:textColor="#ff5a6472"
+                android:id="@+id/sAddSwipeLabel"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:text="--滑动"
+                android:layout_weight="1"
+                android:layout_marginStart="24dp"/>
+            <TextView
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:textColor="#ffffffff"
+                android:gravity="center"
+                android:id="@+id/sAddSwipe"
+                android:background="@drawable/bg_primary"
+                android:layout_width="72dp"
+                android:layout_height="36dp"
+                android:text="添加"/>
         </LinearLayout>
         <LinearLayout
             android:orientation="vertical"
